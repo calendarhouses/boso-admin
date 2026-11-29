@@ -271,6 +271,13 @@
     return parts.join(' + ') || '0 ₴';
   }
 
+  /** Текст під послугою на сайті: спочатку опис для гостя з адмінки, інакше авто-підказка ціни. */
+  function formatServiceGuestHint(service) {
+    var desc = String(service && service.description || '').trim();
+    if (desc) return desc;
+    return formatServicePriceHint(service);
+  }
+
   function ingestServiceTokenMatch(result, id, rawValue, daysOut) {
     var value = String(rawValue || '').trim();
     if (!value || value === 'Ні' || /^ni$/i.test(value) || /^no$/i.test(value)) return;
@@ -657,6 +664,7 @@
     calculateSelectedServicesTotal: calculateSelectedServicesTotal,
     buildServiceLines: buildServiceLines,
     formatServicePriceHint: formatServicePriceHint,
+    formatServiceGuestHint: formatServiceGuestHint,
     parseSelectedServicesFromComment: parseSelectedServicesFromComment,
     parseServiceDaysFromComment: parseServiceDaysFromComment,
     parseBilledServiceIdsFromComment: parseBilledServiceIdsFromComment,
