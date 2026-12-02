@@ -2067,7 +2067,7 @@
 
     <script>
         // ВАЖЛИВО: ВСТАВ СВОЄ ПОСИЛАННЯ З GOOGLE SCRIPT!
-        window.BOSO_API_URL = "https://script.google.com/macros/s/AKfycbx1RYoMJySplZ18Wv54PQjxzHnZqIb3Wsw63oG-PAOKMvuXEym8Y7aFS-L_pxvfX6o4DQ/exec";
+        window.BOSO_API_URL = "https://script.google.com/macros/s/AKfycbwtRgzVYMMbITBvsllufhwplYBm9jM061WYRb9S2KnGds927wv4b9ZuKMKkhoFgoT4mkg/exec";
         const API_URL = window.BOSO_API_URL;
         
         let initialFetchPromise = null;
@@ -7552,6 +7552,61 @@ async function bosoSendRemainderPaymentSms() {
             });
             return { total, count, items };
         }
+
+        /** Авто-витрата «Прибирання чану» з грудня 2026: 450 ₴ × кількість замовлених чанів (по виїздах). */
+        const BOSO_CHAN_CLEAN_FEE = 450;
+        const BOSO_CHAN_CLEAN_FROM = new Date(2026, 11, 1); // 2026-12-01
+        function bosoChanOrderQty(booking) {
+            const comment = String(booking && booking.comment || '');
+            if (typeof BosoServices !== 'undefined') {
+                const chanSvc = BosoServices.findServiceByNameHint(customServicesList || [], 'chan');
+                if (chanSvc) {
+                    const selected = BosoServices.resolveSelectedServices(customServicesList || [], comment, {
+                        pets: booking && booking.pets,
+                        dayGuests: 0,
+                        crib: '',
+                        vat: ''
+                    });
+                    const qty = Math.max(0, Number(selected[String(chanSvc.id)]) || 0);
+                    if (qty > 0) return qty;
+                }
+            }
+            if (/♨️\s*Чан:\s*Так/i.test(comment)) return 1;
+            return 0;
+        }
+        function bosoCalcChanCleaningFromCheckouts(bookings, startDate, endDate) {
+            let total = 0;
+            let count = 0;
+            const items = [];
+            const fromDate = BOSO_CHAN_CLEAN_FROM;
+            (bookings || []).forEach(b => {
+                const status = String(b.status || '').toLowerCase();
+                if (status.includes('скас') || status.includes('нов')) return;
+                const outD = parseSafeDate(b.checkOut);
+                if (!outD || isNaN(outD.getTime()) || outD < startDate || outD > endDate) return;
+                if (outD < fromDate) return;
+                const qty = bosoChanOrderQty(b);
+                if (qty <= 0) return;
+                const amt = qty * BOSO_CHAN_CLEAN_FEE;
+                total += amt;
+                count += qty;
+                const guest = String(b.name || '').replace(' (Ручна бронь)', '').trim() || 'Клієнт';
+                const cottage = String(b.cottage || '').trim() || 'Котедж';
+                items.push({
+                    name: cottage + (qty > 1 ? ` ×${qty}` : ''),
+                    phone: typeof formatPhone === 'function' ? formatPhone(b.phone) : (b.phone || ''),
+                    date: outD.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' }),
+                    amount: amt,
+                    row: b.row,
+                    cottage,
+                    guestName: guest,
+                    rawDate: outD.getTime(),
+                    isChanCleaning: true,
+                    qty
+                });
+            });
+            return { total, count, items };
+        }
         function syncFopWfpTaxTransactions(startDate, endDate) {
             if (typeof transactions === 'undefined' || !Array.isArray(transactions)) return false;
             if (!startDate || !endDate || isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return false;
@@ -8088,7 +8143,8 @@ async function bosoSendRemainderPaymentSms() {
         function gatherFinanceReportForPeriod() {
             const { startDate, endDate, period, periodLabel } = getReportPeriodDates();
             const periodDisplay = formatFinanceReportPeriodDisplay(period, periodLabel, startDate, endDate);
-            const breakdown = { base: 0, guests: 0, pets: 0, earlyLate: 0 };
+            const breakdown = { base: 0, guests: 0, pets: 0, earlyLate: 0, services: {} };
+            const serviceNamesMap = {};
             const payments = { cash: 0, card: 0, fop: 0, wayforpay: 0 };
             let bookingsCount = 0;
             let bookingIncome = 0;
@@ -8147,23 +8203,56 @@ async function bosoSendRemainderPaymentSms() {
                     const extraGuests = Math.max(0, (parseInt(b.guests) || 2) - cap);
                     let feeGuests = b.extraGuestFee !== undefined && b.extraGuestFee !== '' ? Number(b.extraGuestFee) : (extraGuests * extraPrice * nights);
                     let feePets = 0;
+                    const bookingServiceParts = [];
+
                     if (typeof BosoServices !== 'undefined') {
-                        const attr = BosoServices.attributeBookingServiceFees(b, customServicesList, nights);
+                        const attr = BosoServices.attributeBookingServiceFees(b, customServicesList || [], nights);
                         attr.lines.forEach(line => {
-                            if (!line.onSite && line.kind === 'pets') feePets += Number(line.amount) || 0;
+                            if (line.onSite || line.amount <= 0) return;
+                            if (line.kind === 'pets') {
+                                feePets += Number(line.amount) || 0;
+                            } else {
+                                bookingServiceParts.push(line);
+                            }
                         });
                         if (!Object.keys(attr.selected || {}).length) {
                             feePets = b.petFee !== undefined && b.petFee !== '' ? Number(b.petFee) : ((b.pets === 'Так' || b.pets === true) ? (500 + 200 * nights) : 0);
+                            let feeDayGuests = b.dayGuestFee !== undefined && b.dayGuestFee !== '' ? Number(b.dayGuestFee) : 0;
+                            let feeCrib = b.cribFee !== undefined && b.cribFee !== '' ? Number(b.cribFee) : (String(b.comment || '').includes('🛏️ Дитяче ліжечко: Так') ? 500 : 0);
+                            const daySvc = BosoServices.findServiceByNameHint(customServicesList || [], 'dayGuests');
+                            const cribSvc = BosoServices.findServiceByNameHint(customServicesList || [], 'crib');
+                            if (feeDayGuests > 0) {
+                                bookingServiceParts.push({ id: daySvc ? daySvc.id : 'dayGuests', name: daySvc ? daySvc.name : 'Денні гості', kind: 'dayGuests', amount: feeDayGuests });
+                            }
+                            if (feeCrib > 0) {
+                                bookingServiceParts.push({ id: cribSvc ? cribSvc.id : 'crib', name: cribSvc ? cribSvc.name : 'Дитяче ліжечко', kind: 'crib', amount: feeCrib });
+                            }
+                        } else if (attr.leftoverOther > 0) {
+                            bookingServiceParts.push({ id: 'other', name: 'Інший дохід', kind: 'other', amount: attr.leftoverOther });
                         }
                     } else {
                         feePets = b.petFee !== undefined && b.petFee !== '' ? Number(b.petFee) : ((b.pets === 'Так' || b.pets === true) ? (500 + 200 * nights) : 0);
+                        let feeDayGuests = b.dayGuestFee !== undefined && b.dayGuestFee !== '' ? Number(b.dayGuestFee) : 0;
+                        let feeCrib = b.cribFee !== undefined && b.cribFee !== '' ? Number(b.cribFee) : 0;
+                        if (feeDayGuests > 0) bookingServiceParts.push({ id: 'dayGuests', name: 'Денні гості', kind: 'dayGuests', amount: feeDayGuests });
+                        if (feeCrib > 0) bookingServiceParts.push({ id: 'crib', name: 'Дитяче ліжечко', kind: 'crib', amount: feeCrib });
                     }
+
                     let feeEarlyLate = (Number(b.earlyFee) || 0) + (Number(b.lateFee) || 0);
                     const ratio = price > 0 ? periodPaidSum / price : 1;
                     breakdown.pets += Math.round(feePets * ratio);
                     breakdown.guests += Math.round(feeGuests * ratio);
                     breakdown.earlyLate += Math.round(feeEarlyLate * ratio);
-                    breakdown.base += Math.round(periodPaidSum - (feePets * ratio) - (feeGuests * ratio) - (feeEarlyLate * ratio));
+                    let servicesRatioSum = 0;
+                    bookingServiceParts.forEach(line => {
+                        const part = Math.round(line.amount * ratio);
+                        if (part <= 0) return;
+                        const sid = String(line.id);
+                        breakdown.services[sid] = (breakdown.services[sid] || 0) + part;
+                        serviceNamesMap[sid] = line.name;
+                        servicesRatioSum += part;
+                    });
+                    breakdown.base += Math.round(periodPaidSum - (feePets * ratio) - (feeGuests * ratio) - (feeEarlyLate * ratio) - servicesRatioSum);
                 }
             });
 
@@ -8172,6 +8261,15 @@ async function bosoSendRemainderPaymentSms() {
             if (breakdown.guests > 0) incomeLines.push({ title: 'Додаткові гості', amount: breakdown.guests, sub: '' });
             if (breakdown.pets > 0) incomeLines.push({ title: 'Тварини', amount: breakdown.pets, sub: '' });
             if (breakdown.earlyLate > 0) incomeLines.push({ title: 'Гнучкий графік', amount: breakdown.earlyLate, sub: '' });
+            Object.keys(breakdown.services || {}).forEach(sid => {
+                const amt = Math.round(breakdown.services[sid] || 0);
+                if (amt <= 0) return;
+                incomeLines.push({
+                    title: serviceNamesMap[sid] || ('Послуга ' + sid),
+                    amount: amt,
+                    sub: 'Додаткова послуга'
+                });
+            });
 
             if (syncFopWfpTaxTransactions(startDate, endDate)) {
                 if (typeof saveSettingsToCloud === 'function') saveSettingsToCloud();
@@ -8212,6 +8310,16 @@ async function bosoSendRemainderPaymentSms() {
                 });
             }
 
+            const chanCleaning = bosoCalcChanCleaningFromCheckouts(allBookings || [], startDate, endDate);
+            if (chanCleaning.total > 0) {
+                totalExpense += chanCleaning.total;
+                expenseLines.splice(cleaning.total > 0 ? 1 : 0, 0, {
+                    title: 'Прибирання чану',
+                    amount: chanCleaning.total,
+                    sub: `Замовлень: ${chanCleaning.count}`
+                });
+            }
+
             const accrual = calculateAccrualBalances(allBookings || [], endDate, startDate);
             payments.fopWfpNet = bosoCalcFopWfpNet(payments.fop, payments.wayforpay);
             return {
@@ -8228,7 +8336,8 @@ async function bosoSendRemainderPaymentSms() {
                 incomeLines,
                 expenseLines,
                 accrual,
-                cleaning
+                cleaning,
+                chanCleaning
             };
         }
         window.getReportPeriodDates = getReportPeriodDates;
@@ -8616,6 +8725,10 @@ async function bosoSendRemainderPaymentSms() {
             if (cleaning.total > 0) totalExpense += cleaning.total;
             window.bosoDetails.cleaning = cleaning.items || [];
 
+            const chanCleaning = bosoCalcChanCleaningFromCheckouts(allBookings, startDate, endDate);
+            if (chanCleaning.total > 0) totalExpense += chanCleaning.total;
+            window.bosoDetails.chanCleaning = chanCleaning.items || [];
+
             const accrual = calculateAccrualBalances(allBookings, endDate, startDate);
             window.bosoDetails.creditor = (accrual.end || accrual).creditorItems;
             window.bosoDetails.accrualDebtor = (accrual.end || accrual).debtorItems;
@@ -8689,6 +8802,7 @@ async function bosoSendRemainderPaymentSms() {
                         "Чан": '<path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 01-2.343 5.657z" />',
                         "Оренда велосипедів": '<path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />',
                         "Прибирання": '<path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />',
+                        "Прибирання чану": '<path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />',
                         "Реклама": '<path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />',
                         "Гнучкий графік": '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />',
                         "Тварини": '<path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />'
@@ -8779,6 +8893,17 @@ async function bosoSendRemainderPaymentSms() {
                         "openUniversalDetails('cleaning', 'Прибирання за виїздами', '#DC2626', '#FEF2F2', 'Сума')"
                     );
                 }
+                if (chanCleaning.total > 0) {
+                    tbodyFinance.innerHTML += renderFinRow(
+                        "Прибирання чану",
+                        `Замовлень: ${chanCleaning.count}`,
+                        chanCleaning.total,
+                        'expense',
+                        true,
+                        null,
+                        "openUniversalDetails('chanCleaning', 'Прибирання чану', '#DC2626', '#FEF2F2', 'Сума')"
+                    );
+                }
 
                 filteredTrans.forEach(t => {
                     let dStr = t.date.includes('.') ? t.date.split('.').reverse().join('-') : t.date;
@@ -8789,7 +8914,7 @@ async function bosoSendRemainderPaymentSms() {
                     tbodyFinance.innerHTML += renderFinRow(t.category, descParts.join(' · '), t.amount, t.type, isAuto, t.id);
                 });
 
-                if (totalIncome === 0 && filteredTrans.length === 0 && cleaning.total === 0) {
+                if (totalIncome === 0 && filteredTrans.length === 0 && cleaning.total === 0 && chanCleaning.total === 0) {
                     tbodyFinance.innerHTML = '<div style="text-align:center; padding:30px; color:#9CA3AF; font-size:13px;">Немає фінансових операцій</div>';
                 }
             }
@@ -10015,6 +10140,8 @@ async function captureFinanceReportCard(report) {
         "Домашні тварини": '<path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />',
         "Гнучкий графік": '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />',
         "Прибирання": '<path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />',
+        "Прибирання чану": '<path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />',
+        "Чан": '<path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" />',
         "Прання": '<path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v16H4V4zm4 4h8M8 12h8m-8 4h5" />',
         "Миючі засоби": '<path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6l1 4H8L9 3zm-1 4h8l1 14H7L8 7zm4 4v6m-2-4h4" />',
         "Розхідні матеріали": '<path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />',

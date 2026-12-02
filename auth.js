@@ -10,7 +10,7 @@
         'tkach.iurii@gmail.com',
         'nazar.duzhik02222@gmail.com'
     ].map(function (e) { return e.toLowerCase(); });
-    const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbx1RYoMJySplZ18Wv54PQjxzHnZqIb3Wsw63oG-PAOKMvuXEym8Y7aFS-L_pxvfX6o4DQ/exec';
+    const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbwtRgzVYMMbITBvsllufhwplYBm9jM061WYRb9S2KnGds927wv4b9ZuKMKkhoFgoT4mkg/exec';
     const TG_BOT_ID = '8598885015';
     const TG_WIDGET_PENDING_KEY = 'boso_tg_widget_pending';
 
