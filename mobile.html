@@ -931,6 +931,35 @@
         .fin-box.fin-accrual-debtor { background: #EFF6FF; border-color: #BFDBFE; }
         .fin-box.fin-accrual-debtor span, .fin-box.fin-accrual-debtor h3 { color: #2563EB; }
         .fin-box .fin-accrual-note { font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; opacity: 0.75; }
+        .fin-mob-row.fin-group-open { border-color: #D1D5DB; background: #FAFAFA; }
+        .fin-group-panel-mob {
+            display: none;
+            margin: -4px 0 12px;
+            padding: 10px;
+            background: #F8FAFC;
+            border: 1px solid #E5E7EB;
+            border-radius: 16px;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .fin-group-panel-mob.is-open { display: flex; }
+        .fin-group-item {
+            background: #FFF;
+            border: 1px solid #E5E7EB;
+            border-radius: 14px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .fin-group-item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .fin-group-item-name { font-size: 13px; font-weight: 700; color: #111827; }
+        .fin-group-item-meta { font-size: 11px; color: #6B7280; margin-top: 2px; }
+        .fin-group-item-amt { font-size: 14px; font-weight: 800; white-space: nowrap; }
+        .fin-group-item-actions { display: flex; gap: 8px; }
+        .fin-group-item-actions .btn-secondary,
+        .fin-group-item-actions .btn-outline-danger { flex: 1; justify-content: center; padding: 8px; font-size: 12px; }
+        .fin-group-edit { display: none; padding: 12px; background: #FAFAFA; border: 1px solid #E5E7EB; border-radius: 12px; border-left: 4px solid currentColor; }
         .fin-creditor-months {
             display: flex;
             flex-direction: column;
@@ -9157,7 +9186,7 @@ async function bosoSendRemainderPaymentSms() {
             if(tbodyFinance) {
                 tbodyFinance.innerHTML = '';
                
-               function renderFinRow(title, desc, amount, type, isSystem, id = null, systemClick = null) {
+               function renderFinRow(title, desc, amount, type, isSystem, id = null, systemClick = null, rowDomId = null) {
                     if (Math.round(amount) <= 0) return '';
                     const isInc = type === 'income';
                     const badge = isInc ? `<span style="font-size:10px; font-weight:700; color:#059669; background:#D1FAE5; padding:4px 8px; border-radius:6px; letter-spacing:0.5px; text-transform:uppercase;">Дохід</span>` : `<span style="font-size:10px; font-weight:700; color:#DC2626; background:#FEE2E2; padding:4px 8px; border-radius:6px; letter-spacing:0.5px; text-transform:uppercase;">Витрата</span>`;
@@ -9192,7 +9221,7 @@ async function bosoSendRemainderPaymentSms() {
                         : (!isSystem && id ? `onclick="toggleEditFinRow(${id})"` : '');
 
                     let mainRow = `
-                    <div class="fin-mob-row" id="mainRow-${id || (systemClick ? 'cleaning' : Date.now())}" ${clickAttr}>
+                    <div class="fin-mob-row" id="mainRow-${rowDomId || id || (systemClick ? 'sys' : Date.now())}" ${clickAttr}>
                         <div class="fin-mob-row-header">
                             <div style="display:flex; align-items:center; gap:12px;">
                                 <div style="width: 40px; height: 40px; border-radius: 12px; background: ${iconBg}; color: ${color}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -9250,36 +9279,24 @@ async function bosoSendRemainderPaymentSms() {
                     const title = serviceNamesMap[sid] || ('Послуга ' + sid);
                     const key = serviceDetailKey(sid);
                     tbodyFinance.innerHTML += renderFinRow(
-                        title,
-                        "",
-                        amt,
-                        'income',
-                        true,
-                        null,
-                        `openUniversalDetails('${key}', '${String(title).replace(/'/g, "\\'")}', '#0369A1', '#E0F2FE', 'Дохід')`
+                        title, "", amt, 'income', true, null,
+                        `toggleFinGroupPanel('${key}')`, 'group-' + key
                     );
+                    tbodyFinance.innerHTML += renderFinExpandPanel(key, window.bosoDetails[key] || [], '#0369A1', false);
                 });
                 if (cleaning.total > 0) {
                     tbodyFinance.innerHTML += renderFinRow(
-                        "Прибирання",
-                        "",
-                        cleaning.total,
-                        'expense',
-                        true,
-                        null,
-                        "openUniversalDetails('cleaning', 'Прибирання за виїздами', '#DC2626', '#FEF2F2', 'Сума')"
+                        "Прибирання", "", cleaning.total, 'expense', true, null,
+                        "toggleFinGroupPanel('cleaning')", 'group-cleaning'
                     );
+                    tbodyFinance.innerHTML += renderFinExpandPanel('cleaning', window.bosoDetails.cleaning || [], '#DC2626', false);
                 }
                 if (chanCleaning.total > 0) {
                     tbodyFinance.innerHTML += renderFinRow(
-                        "Прибирання чану",
-                        "",
-                        chanCleaning.total,
-                        'expense',
-                        true,
-                        null,
-                        "openUniversalDetails('chanCleaning', 'Прибирання чану', '#DC2626', '#FEF2F2', 'Сума')"
+                        "Прибирання чану", "", chanCleaning.total, 'expense', true, null,
+                        "toggleFinGroupPanel('chanCleaning')", 'group-chanCleaning'
                     );
+                    tbodyFinance.innerHTML += renderFinExpandPanel('chanCleaning', window.bosoDetails.chanCleaning || [], '#DC2626', false);
                 }
 
                 bosoGroupTransactionsForDisplay(filteredTrans).forEach(g => {
@@ -9290,36 +9307,29 @@ async function bosoSendRemainderPaymentSms() {
                         return;
                     }
                     const detailKey = 'txGroup_' + g.type + '_' + String(g.category).replace(/[^\wа-яА-ЯіІїЇєЄґҐ]+/gi, '_');
-                    window.bosoDetails[detailKey] = g.items.map(t => {
+                    const items = g.items.map(t => {
                         let dStr = String(t.date || '').includes('.') ? t.date.split('.').reverse().join('-') : t.date;
                         const dateStr = new Date(dStr).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' });
+                        const isAuto = !!(t.auto || String(t.id || '').indexOf('auto-') === 0);
                         return {
                             name: String(t.comment || t.category || 'Запис').trim() || 'Запис',
                             phone: '',
                             date: dateStr,
                             amount: Math.round(Number(t.amount) || 0),
                             row: null,
-                            isTrans: true,
+                            isTrans: !isAuto,
+                            isAuto,
                             id: t.id,
                             rawDate: new Date(dStr).getTime()
                         };
                     });
+                    window.bosoDetails[detailKey] = items;
                     const color = g.type === 'income' ? '#059669' : '#DC2626';
-                    const bg = g.type === 'income' ? '#ECFDF5' : '#FEF2F2';
                     tbodyFinance.innerHTML += renderFinRow(
-                        g.category,
-                        "",
-                        g.amount,
-                        g.type,
-                        true,
-                        null,
-                        `openUniversalDetails('${detailKey}', '${String(g.category).replace(/'/g, "\\'")}', '${color}', '${bg}', 'Сума')`
+                        g.category, "", g.amount, g.type, true, null,
+                        `toggleFinGroupPanel('${detailKey}')`, 'group-' + detailKey
                     );
-                    g.items.forEach(t => {
-                        const isAuto = !!(t.auto || String(t.id || '').indexOf('auto-') === 0);
-                        const chunk = renderFinRow(t.category, t.comment || '', t.amount, t.type, isAuto, t.id);
-                        tbodyFinance.innerHTML += String(chunk || '').replace(/<div class="fin-mob-row"/g, '<div class="fin-mob-row" style="display:none"').replace(/<div id="editRow-/g, '<div style="display:none" id="editRow-');
-                    });
+                    tbodyFinance.innerHTML += renderFinExpandPanel(detailKey, items, color, true);
                 });
 
                 if (totalIncome === 0 && filteredTrans.length === 0 && cleaning.total === 0 && chanCleaning.total === 0) {
@@ -9577,26 +9587,136 @@ async function bosoSendRemainderPaymentSms() {
             openFinanceTable();    
         }
 
+        function renderFinExpandPanel(key, items, color, allowEdit) {
+            const list = (items || []).slice().sort((a, b) => (a.rawDate || 0) - (b.rawDate || 0));
+            const empty = !list.length
+                ? `<div style="padding:14px;text-align:center;color:#9CA3AF;font-size:12px;font-weight:600;">Немає записів</div>`
+                : '';
+            const cards = list.map((item) => {
+                const amt = Math.round(Number(item.amount) || 0).toLocaleString('uk-UA') + ' ₴';
+                const title = String(item.name || item.guestName || 'Запис').trim() || 'Запис';
+                const dateLabel = item.isCleaning ? 'Виїзд' : 'Дата';
+                const meta = item.isCleaning && item.guestName
+                    ? `${dateLabel}: ${item.date || '—'} · ${item.guestName}`
+                    : `${dateLabel}: ${item.date || '—'}`;
+                const canEdit = allowEdit && item.isTrans && item.id != null && !item.isAuto;
+                const canOpenBooking = !canEdit && item.row != null;
+                let actions = '';
+                if (canEdit) {
+                    actions = `<div class="fin-group-item-actions">
+                        <button type="button" class="btn-secondary" onclick="event.stopPropagation(); toggleFinGroupItemEdit(${JSON.stringify(String(item.id))})">Редагувати</button>
+                        <button type="button" class="btn-outline-danger" onclick="event.stopPropagation(); deleteGenericItem('transaction', ${JSON.stringify(item.id)})">Видалити</button>
+                    </div>`;
+                } else if (canOpenBooking) {
+                    actions = `<div class="fin-group-item-actions">
+                        <button type="button" class="btn-secondary" onclick="event.stopPropagation(); openDetailsByRow(event, ${item.row})">Відкрити бронь</button>
+                    </div>`;
+                }
+                let editBlock = '';
+                if (canEdit) {
+                    const t = (transactions || []).find(x => String(x.id) === String(item.id));
+                    if (t) {
+                        const tColor = t.type === 'income' ? '#059669' : '#DC2626';
+                        editBlock = `<div id="finGroupEdit-${t.id}" class="fin-group-edit" style="color:${tColor};">
+                            <div class="form-grid" style="gap:10px;margin-bottom:10px;">
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label>Сума (грн)</label>
+                                    <input type="number" inputmode="numeric" id="editAmt-${t.id}" value="${t.amount}" min="1" style="font-weight:800;font-size:16px;color:${tColor};background:#FFF;width:100%;">
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;position:relative;">
+                                    <label>Дата</label>
+                                    <input type="text" id="editDate-${t.id}" class="it-date-picker" value="${t.date}" style="background:#FFF;">
+                                </div>
+                            </div>
+                            ${t.type === 'income' ? bosoRenderIncomePayMethodBlock('editPay-' + t.id, t.paymentMethod || 'Готівка') : ''}
+                            <div class="form-group"><label>Коментар</label><input type="text" id="editComm-${t.id}" value="${(t.comment || '').replace(/"/g, '&quot;')}" style="background:#FFF;width:100%;"></div>
+                            <div style="display:flex;gap:8px;">
+                                <button type="button" class="btn-secondary" style="flex:1;justify-content:center;" onclick="event.stopPropagation(); toggleFinGroupItemEdit(${JSON.stringify(String(t.id))})">Скасувати</button>
+                                <button type="button" class="btn-primary" style="flex:1;justify-content:center;background:${tColor};border-color:${tColor};" onclick="event.stopPropagation(); saveInlineEdit(${JSON.stringify(t.id)})">Зберегти</button>
+                            </div>
+                        </div>`;
+                    }
+                }
+                return `<div class="fin-group-item">
+                    <div class="fin-group-item-top">
+                        <div>
+                            <div class="fin-group-item-name">${title.replace(/</g, '&lt;')}</div>
+                            <div class="fin-group-item-meta">${meta}</div>
+                        </div>
+                        <div class="fin-group-item-amt" style="color:${color};">${amt}</div>
+                    </div>
+                    ${actions}
+                    ${editBlock}
+                </div>`;
+            }).join('');
+            return `<div id="finGroupPanel-${key}" class="fin-group-panel-mob">${empty}${cards}</div>`;
+        }
+
+        function toggleFinGroupPanel(key) {
+            const panel = document.getElementById('finGroupPanel-' + key);
+            const trigger = document.getElementById('mainRow-group-' + key);
+            if (!panel) return;
+            const willOpen = !panel.classList.contains('is-open');
+            document.querySelectorAll('.fin-group-panel-mob').forEach(r => r.classList.remove('is-open'));
+            document.querySelectorAll('.fin-mob-row[id^="mainRow-group-"]').forEach(el => el.classList.remove('fin-group-open'));
+            document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
+            if (willOpen) {
+                panel.classList.add('is-open');
+                if (trigger) trigger.classList.add('fin-group-open');
+                setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+            }
+        }
+
+        function toggleFinGroupItemEdit(id) {
+            const box = document.getElementById('finGroupEdit-' + id);
+            if (!box) {
+                toggleEditFinRow(id);
+                return;
+            }
+            const willOpen = box.style.display === 'none' || !box.style.display;
+            document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
+            document.querySelectorAll('div[id^="editRow-"]').forEach(row => { row.style.display = 'none'; });
+            if (willOpen) {
+                box.style.display = 'block';
+                const dateInput = document.getElementById('editDate-' + id);
+                if (dateInput && !dateInput._flatpickr) {
+                    flatpickr(dateInput, { locale: 'uk', dateFormat: 'Y-m-d', altInput: true, altFormat: 'd.m.Y', disableMobile: 'true' });
+                }
+                setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+            }
+        }
+        window.toggleFinGroupPanel = toggleFinGroupPanel;
+        window.toggleFinGroupItemEdit = toggleFinGroupItemEdit;
+        window.renderFinExpandPanel = renderFinExpandPanel;
+
         function toggleEditFinRow(id) {
+            const groupEdit = document.getElementById(`finGroupEdit-${id}`);
+            if (groupEdit) {
+                toggleFinGroupItemEdit(id);
+                return;
+            }
             const editRow = document.getElementById(`editRow-${id}`);
             const mainRow = document.getElementById(`mainRow-${id}`);
+            if (!editRow) return;
             
             if (editRow.style.display === 'none') {
                 document.querySelectorAll('div[id^="editRow-"]').forEach(row => row.style.display = 'none');
-                document.querySelectorAll('div[id^="mainRow-"]').forEach(row => row.style.display = 'flex');
+                document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
+                document.querySelectorAll('div[id^="mainRow-"]').forEach(row => {
+                    if (!String(row.id || '').startsWith('mainRow-group-')) row.style.display = 'flex';
+                });
                 
                 editRow.style.display = 'block';
-                if (mainRow) mainRow.style.display = 'none'; 
+                if (mainRow && !String(mainRow.id || '').startsWith('mainRow-group-')) mainRow.style.display = 'none'; 
                 
                 const dateInput = document.getElementById(`editDate-${id}`);
-                if (!dateInput._flatpickr) {
+                if (dateInput && !dateInput._flatpickr) {
                     flatpickr(dateInput, { locale: "uk", dateFormat: "Y-m-d", altInput: true, altFormat: "d.m.Y", disableMobile: "true" });
                 }
 
-                // 🟢 ПОКРАЩЕНИЙ АВТОСКРОЛ ДЛЯ МОБІЛКИ
                 setTimeout(() => {
                     editRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }, 150); // Даємо 150мс, щоб елемент встиг з'явитися в DOM
+                }, 150);
 
             } else {
                 editRow.style.display = 'none';
@@ -9605,7 +9725,7 @@ async function bosoSendRemainderPaymentSms() {
         }
 
         function saveInlineEdit(id) {
-            const t = transactions.find(x => x.id === id);
+            const t = transactions.find(x => String(x.id) === String(id));
             if (!t) return;
             const newAmt = parseInt(document.getElementById(`editAmt-${id}`).value) || 0;
             const newDate = document.getElementById(`editDate-${id}`).value;
@@ -9623,10 +9743,21 @@ async function bosoSendRemainderPaymentSms() {
             const tableWrap = document.getElementById('financeTableWrap');
             if (tableWrap.classList.contains('fade-hidden')) openFinanceTable();
             setTimeout(() => {
+                const groupEdit = document.getElementById(`finGroupEdit-${id}`);
+                if (groupEdit) {
+                    const panel = groupEdit.closest('.fin-group-panel-mob');
+                    const key = panel && String(panel.id || '').replace(/^finGroupPanel-/, '');
+                    if (key && panel && !panel.classList.contains('is-open')) toggleFinGroupPanel(key);
+                    toggleFinGroupItemEdit(id);
+                    return;
+                }
                 const editRow = document.getElementById(`editRow-${id}`);
                 if (editRow) {
                     if (editRow.style.display === 'none') toggleEditFinRow(id);
-                    else document.getElementById(`mainRow-${id}`).scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    else {
+                        const mainRow = document.getElementById(`mainRow-${id}`);
+                        if (mainRow) mainRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
                 }
             }, 400); 
         }

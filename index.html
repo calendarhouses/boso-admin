@@ -1520,6 +1520,50 @@ input[type="number"] {
         .fin-box.fin-accrual-debtor { background: #EFF6FF; border-color: #BFDBFE; cursor: pointer; }
         .fin-box.fin-accrual-debtor span, .fin-box.fin-accrual-debtor h3 { color: #2563EB; }
         .fin-box .fin-accrual-note { font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; opacity: 0.75; margin-top: 2px; }
+        tr.fin-group-open td { background: #FAFAFA; }
+        .fin-group-panel-row > td { padding: 0 !important; background: #F8FAFC; border-bottom: 1px solid #E5E7EB; }
+        .fin-group-panel {
+            padding: 8px 20px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            animation: finGroupIn 0.22s ease;
+        }
+        @keyframes finGroupIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+        .fin-group-item {
+            background: #FFF;
+            border: 1px solid #E5E7EB;
+            border-radius: 14px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        .fin-group-item-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 14px;
+        }
+        .fin-group-item-name { font-size: 14px; font-weight: 700; color: #111827; }
+        .fin-group-item-meta { font-size: 12px; color: #6B7280; margin-top: 3px; }
+        .fin-group-item-amt { font-size: 15px; font-weight: 800; white-space: nowrap; letter-spacing: -0.3px; }
+        .fin-group-item-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .fin-group-item-actions .btn-secondary,
+        .fin-group-item-actions .btn-outline-danger {
+            padding: 8px 14px;
+            font-size: 13px;
+            border-radius: 10px;
+        }
+        .fin-group-edit {
+            display: none;
+            padding: 16px;
+            background: #FAFAFA;
+            border: 1px solid #E5E7EB;
+            border-radius: 12px;
+            border-left: 4px solid currentColor;
+        }
         .fin-creditor-months {
             display: flex;
             flex-direction: column;
@@ -11543,7 +11587,7 @@ function bosoLeave() {
             if(tbodyFinance) {
                 tbodyFinance.innerHTML = '';
 
-                function renderFinRow(title, desc, amount, type, isSystem, id = null, systemClick = null) {
+                function renderFinRow(title, desc, amount, type, isSystem, id = null, systemClick = null, rowDomId = null) {
                     if (Math.round(amount) <= 0) return '';
                     const isInc = type === 'income';
                     const badge = isInc ? `<span class="badge confirmed" style="background:#D1FAE5; color:#059669;">Дохід</span>` : `<span class="badge cancelled" style="background:#FEE2E2; color:#DC2626;">Витрата</span>`;
@@ -11557,9 +11601,10 @@ function bosoLeave() {
                         </div>`;
 
                    // --- ПРЕМІУМ ДИЗАЙН РЯДКА ФІНАНСІВ З ІКОНКАМИ ---
-                    let rowAttrs = `id="mainRow-${id || Date.now()}"`;
+                    let rowAttrs = `id="mainRow-${rowDomId || id || Date.now()}"`;
                     if (systemClick) {
-                        rowAttrs = `id="mainRow-cleaning" onclick="${systemClick}" style="cursor: pointer; transition: 0.2s;" onmouseover="this.style.background='#FEF2F2'" onmouseout="this.style.background='transparent'"`;
+                        const hoverBg = isInc ? '#ECFDF5' : '#FEF2F2';
+                        rowAttrs = `id="mainRow-${rowDomId || id || ('sys-' + Date.now())}" onclick="${systemClick}" style="cursor: pointer; transition: 0.2s;" onmouseover="this.style.background='${hoverBg}'" onmouseout="if(!this.classList.contains('fin-group-open')) this.style.background='transparent'"`;
                     } else if (!isSystem && id) {
                         rowAttrs = `id="mainRow-${id}" onclick="toggleEditFinRow(${id})" style="cursor: pointer; transition: 0.2s;" onmouseover="this.style.background='#F9FAFB'" onmouseout="this.style.background='transparent'"`;
                     }
@@ -11636,37 +11681,26 @@ function bosoLeave() {
                     if (amt <= 0) return;
                     const title = serviceNamesMap[sid] || ('Послуга ' + sid);
                     const key = serviceDetailKey(sid);
+                    const rowId = 'group-' + key;
                     tbodyFinance.innerHTML += renderFinRow(
-                        title,
-                        "",
-                        amt,
-                        'income',
-                        true,
-                        null,
-                        `openUniversalDetails('${key}', '${String(title).replace(/'/g, "\\'")}', '#0369A1', '#E0F2FE', 'Дохід')`
+                        title, "", amt, 'income', true, null,
+                        `toggleFinGroupPanel('${key}')`, rowId
                     );
+                    tbodyFinance.innerHTML += renderFinExpandPanel(key, window.bosoDetails[key] || [], '#0369A1', false);
                 });
                 if (cleaning.total > 0) {
                     tbodyFinance.innerHTML += renderFinRow(
-                        "Прибирання",
-                        "",
-                        cleaning.total,
-                        'expense',
-                        true,
-                        null,
-                        "openUniversalDetails('cleaning', 'Прибирання за виїздами', '#DC2626', '#FEF2F2', 'Сума')"
+                        "Прибирання", "", cleaning.total, 'expense', true, null,
+                        "toggleFinGroupPanel('cleaning')", 'group-cleaning'
                     );
+                    tbodyFinance.innerHTML += renderFinExpandPanel('cleaning', window.bosoDetails.cleaning || [], '#DC2626', false);
                 }
                 if (chanCleaning.total > 0) {
                     tbodyFinance.innerHTML += renderFinRow(
-                        "Прибирання чану",
-                        "",
-                        chanCleaning.total,
-                        'expense',
-                        true,
-                        null,
-                        "openUniversalDetails('chanCleaning', 'Прибирання чану', '#DC2626', '#FEF2F2', 'Сума')"
+                        "Прибирання чану", "", chanCleaning.total, 'expense', true, null,
+                        "toggleFinGroupPanel('chanCleaning')", 'group-chanCleaning'
                     );
+                    tbodyFinance.innerHTML += renderFinExpandPanel('chanCleaning', window.bosoDetails.chanCleaning || [], '#DC2626', false);
                 }
 
                 bosoGroupTransactionsForDisplay(filteredTrans).forEach(g => {
@@ -11677,36 +11711,33 @@ function bosoLeave() {
                         return;
                     }
                     const detailKey = 'txGroup_' + g.type + '_' + String(g.category).replace(/[^\wа-яА-ЯіІїЇєЄґҐ]+/gi, '_');
-                    window.bosoDetails[detailKey] = g.items.map(t => {
+                    const items = g.items.map(t => {
                         const dateStr = parseSafeDate(t.date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' });
+                        const isAuto = !!(t.auto || String(t.id || '').indexOf('auto-') === 0);
                         return {
                             name: String(t.comment || t.category || 'Запис').trim() || 'Запис',
                             phone: '',
                             date: dateStr,
                             amount: Math.round(Number(t.amount) || 0),
                             row: null,
-                            isTrans: true,
+                            isTrans: !isAuto,
+                            isAuto,
                             id: t.id,
-                            rawDate: parseSafeDate(t.date).getTime()
+                            rawDate: parseSafeDate(t.date).getTime(),
+                            type: t.type,
+                            paymentMethod: t.paymentMethod || 'Готівка',
+                            comment: t.comment || '',
+                            rawDateValue: t.date
                         };
                     });
+                    window.bosoDetails[detailKey] = items;
                     const color = g.type === 'income' ? '#059669' : '#DC2626';
-                    const bg = g.type === 'income' ? '#ECFDF5' : '#FEF2F2';
+                    const rowId = 'group-' + detailKey;
                     tbodyFinance.innerHTML += renderFinRow(
-                        g.category,
-                        "",
-                        g.amount,
-                        g.type,
-                        true,
-                        null,
-                        `openUniversalDetails('${detailKey}', '${String(g.category).replace(/'/g, "\\'")}', '${color}', '${bg}', 'Сума')`
+                        g.category, "", g.amount, g.type, true, null,
+                        `toggleFinGroupPanel('${detailKey}')`, rowId
                     );
-                    // Приховані рядки — щоб «Редагувати» з деталей знаходило mainRow/editRow-${id}
-                    g.items.forEach(t => {
-                        const isAuto = !!(t.auto || String(t.id || '').indexOf('auto-') === 0);
-                        const chunk = renderFinRow(t.category, t.comment || '', t.amount, t.type, isAuto, t.id);
-                        tbodyFinance.innerHTML += String(chunk || '').replace(/<tr(\s)/g, '<tr style="display:none"$1');
-                    });
+                    tbodyFinance.innerHTML += renderFinExpandPanel(detailKey, items, color, true);
                 });
 
                 if (totalIncome === 0 && filteredTrans.length === 0 && cleaning.total === 0 && chanCleaning.total === 0) {
@@ -11935,14 +11966,136 @@ function toggleInlineCard(index) {
     }
 }
 
+function renderFinExpandPanel(key, items, color, allowEdit) {
+    const list = (items || []).slice().sort((a, b) => (a.rawDate || 0) - (b.rawDate || 0));
+    const empty = !list.length
+        ? `<div style="padding:18px;text-align:center;color:#9CA3AF;font-size:13px;font-weight:600;">Немає записів</div>`
+        : '';
+    const cards = list.map((item, idx) => {
+        const amt = Math.round(Number(item.amount) || 0).toLocaleString('uk-UA') + ' грн';
+        const title = String(item.name || item.guestName || 'Запис').trim() || 'Запис';
+        const dateLabel = item.isCleaning ? 'Виїзд' : 'Дата';
+        const meta = item.isCleaning && item.guestName
+            ? `${dateLabel}: ${item.date || '—'} · ${item.guestName}`
+            : `${dateLabel}: ${item.date || '—'}`;
+        const canEdit = allowEdit && item.isTrans && item.id != null && !item.isAuto;
+        const canOpenBooking = !canEdit && item.row != null;
+        let actions = '';
+        if (canEdit) {
+            actions = `<div class="fin-group-item-actions">
+                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); toggleFinGroupItemEdit(${JSON.stringify(String(item.id))})">Редагувати</button>
+                <button type="button" class="btn-outline-danger" onclick="event.stopPropagation(); deleteGenericItem('transaction', ${JSON.stringify(item.id)})">Видалити</button>
+            </div>`;
+        } else if (canOpenBooking) {
+            actions = `<div class="fin-group-item-actions">
+                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); openDetailsByRow(event, ${item.row})">Відкрити бронь</button>
+            </div>`;
+        }
+        let editBlock = '';
+        if (canEdit) {
+            const t = (typeof transactions !== 'undefined' ? transactions : []).find(x => String(x.id) === String(item.id));
+            if (t) {
+                const tColor = t.type === 'income' ? '#059669' : '#DC2626';
+                editBlock = `<div id="finGroupEdit-${t.id}" class="fin-group-edit" style="color:${tColor};">
+                    <div class="form-grid" style="margin-bottom:12px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label>Сума (грн)</label>
+                            <input type="number" id="editAmt-${t.id}" value="${t.amount}" min="1" style="font-weight:800;font-size:18px;color:${tColor};background:#FFF;">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;position:relative;">
+                            <label>Дата</label>
+                            <svg style="position:absolute;left:14px;top:38px;width:18px;height:18px;stroke:#9CA3AF;fill:none;z-index:2;pointer-events:none;" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                            <input type="text" id="editDate-${t.id}" class="it-date-picker" value="${t.date}" style="background:#FFF;">
+                        </div>
+                    </div>
+                    ${t.type === 'income' ? bosoRenderIncomePayMethodBlock('editPay-' + t.id, t.paymentMethod || 'Готівка') : ''}
+                    <div class="form-group" style="margin-bottom:16px;">
+                        <label>Коментар (необов'язково)</label>
+                        <input type="text" id="editComm-${t.id}" value="${(t.comment || '').replace(/"/g, '&quot;')}" placeholder="Додаткові деталі..." style="background:#FFF;">
+                    </div>
+                    <div style="display:flex;gap:10px;justify-content:flex-end;">
+                        <button type="button" class="btn-secondary" onclick="event.stopPropagation(); toggleFinGroupItemEdit(${JSON.stringify(String(t.id))})">Скасувати</button>
+                        <button type="button" class="btn-primary" style="background:${tColor};border-color:${tColor};" onclick="event.stopPropagation(); saveInlineEdit(${JSON.stringify(t.id)})">Зберегти зміни</button>
+                    </div>
+                </div>`;
+            }
+        }
+        return `<div class="fin-group-item" data-idx="${idx}">
+            <div class="fin-group-item-top">
+                <div>
+                    <div class="fin-group-item-name">${title.replace(/</g, '&lt;')}</div>
+                    <div class="fin-group-item-meta">${meta}</div>
+                </div>
+                <div class="fin-group-item-amt" style="color:${color};">${amt}</div>
+            </div>
+            ${actions}
+            ${editBlock}
+        </div>`;
+    }).join('');
+    return `<tr id="finGroupPanel-${key}" class="fin-group-panel-row" style="display:none;">
+        <td colspan="4"><div class="fin-group-panel">${empty}${cards}</div></td>
+    </tr>`;
+}
+
+function toggleFinGroupPanel(key) {
+    const panel = document.getElementById('finGroupPanel-' + key);
+    const trigger = document.getElementById('mainRow-group-' + key);
+    if (!panel) return;
+    const willOpen = panel.style.display === 'none';
+    document.querySelectorAll('.fin-group-panel-row').forEach(r => { r.style.display = 'none'; });
+    document.querySelectorAll('.fin-group-panel-mob').forEach(r => { r.style.display = 'none'; });
+    document.querySelectorAll('tr[id^="mainRow-group-"], .fin-mob-row[id^="mainRow-group-"]').forEach(el => {
+        el.classList.remove('fin-group-open');
+        if (el.tagName === 'TR') el.style.backgroundColor = 'transparent';
+    });
+    document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
+    if (willOpen) {
+        panel.style.display = panel.classList.contains('fin-group-panel-mob') ? 'block' : 'table-row';
+        if (trigger) {
+            trigger.classList.add('fin-group-open');
+            trigger.style.backgroundColor = '#FAFAFA';
+        }
+        setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+    }
+}
+
+function toggleFinGroupItemEdit(id) {
+    const box = document.getElementById('finGroupEdit-' + id);
+    if (!box) {
+        if (typeof toggleEditFinRow === 'function') toggleEditFinRow(id);
+        return;
+    }
+    const willOpen = box.style.display === 'none' || !box.style.display;
+    document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
+    document.querySelectorAll('.inline-edit-row').forEach(row => { row.style.display = 'none'; });
+    if (willOpen) {
+        box.style.display = 'block';
+        const dateInput = document.getElementById('editDate-' + id);
+        if (dateInput && !dateInput._flatpickr) {
+            flatpickr(dateInput, { locale: 'uk', dateFormat: 'Y-m-d', altInput: true, altFormat: 'd.m.Y' });
+        }
+        setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+    }
+}
+window.toggleFinGroupPanel = toggleFinGroupPanel;
+window.toggleFinGroupItemEdit = toggleFinGroupItemEdit;
+window.renderFinExpandPanel = renderFinExpandPanel;
+
         // --- ВІДКРИТТЯ ВБУДОВАНОГО РЕДАКТОРА ТРАНЗАКЦІЇ ---
 function toggleEditFinRow(id) {
+    const groupEdit = document.getElementById(`finGroupEdit-${id}`);
+    if (groupEdit) {
+        toggleFinGroupItemEdit(id);
+        return;
+    }
     const editRow = document.getElementById(`editRow-${id}`);
     const mainRow = document.getElementById(`mainRow-${id}`);
+    if (!editRow) return;
     
     if (editRow.style.display === 'none') {
         // 1. Спочатку закриваємо всі інші відкриті рядки та повертаємо їм рамки
         document.querySelectorAll('.inline-edit-row').forEach(row => row.style.display = 'none');
+        document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
         document.querySelectorAll('tr[id^="mainRow-"] td').forEach(td => td.style.borderBottom = '');
         document.querySelectorAll('tr[id^="mainRow-"]').forEach(tr => tr.style.backgroundColor = 'transparent');
         
@@ -11957,7 +12110,7 @@ function toggleEditFinRow(id) {
         
         // Ініціалізуємо календар (Flatpickr)
         const dateInput = document.getElementById(`editDate-${id}`);
-        if (!dateInput._flatpickr) {
+        if (dateInput && !dateInput._flatpickr) {
             flatpickr(dateInput, { locale: "uk", dateFormat: "Y-m-d", altInput: true, altFormat: "d.m.Y" });
         }
 
@@ -11980,7 +12133,7 @@ function toggleEditFinRow(id) {
 
 // --- ЗБЕРЕЖЕННЯ ЗМІН ВБУДОВАНОГО РЕДАКТОРА ---
 function saveInlineEdit(id) {
-    const t = transactions.find(x => x.id === id);
+    const t = transactions.find(x => String(x.id) === String(id));
     if (!t) return;
 
     const newAmt = parseInt(document.getElementById(`editAmt-${id}`).value) || 0;
@@ -12020,10 +12173,21 @@ function jumpToFinanceAndEdit(id) {
     
     // 4. Чекаємо частку секунди (поки пройде анімація перемикання вкладок) і розкриваємо рядок
     setTimeout(() => {
+        const groupEdit = document.getElementById(`finGroupEdit-${id}`);
+        if (groupEdit) {
+            const panel = groupEdit.closest('.fin-group-panel-row, .fin-group-panel-mob');
+            const key = panel && String(panel.id || '').replace(/^finGroupPanel-/, '');
+            if (key) {
+                const panelEl = document.getElementById('finGroupPanel-' + key);
+                if (panelEl && panelEl.style.display === 'none') toggleFinGroupPanel(key);
+            }
+            toggleFinGroupItemEdit(id);
+            return;
+        }
         const editRow = document.getElementById(`editRow-${id}`);
         if (editRow) {
             if (editRow.style.display === 'none') {
-                toggleEditFinRow(id); // Ця функція сама розкриє рядок і проскролить екран!
+                toggleEditFinRow(id);
             } else {
                 const mainRow = document.getElementById(`mainRow-${id}`);
                 if (mainRow) mainRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
