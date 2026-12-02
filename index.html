@@ -1861,16 +1861,16 @@ input[type="number"] {
         </div>
 
         <div id="view-guests" class="card" style="display: none;">
-            <div class="toolbar" style="flex-wrap: wrap; gap: 12px; align-items: center;">
-                <select id="guestPeriodVal" onchange="renderGuests(document.getElementById('guestSearch').value)" style="height:44px;border-radius:12px;border:1px solid #D1D5DB;padding:0 14px;font-weight:600;color:#374151;background:#FFF;">
+            <div class="toolbar" style="flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px;">
+                <select id="guestPeriodVal" onchange="renderGuests(document.getElementById('guestSearch').value)" style="height:46px;border-radius:12px;border:1px solid #D1D5DB;padding:0 14px;font-weight:600;color:#374151;background:#FFF;flex-shrink:0;">
                     <option value="current">Цей місяць</option>
                     <option value="previous">Минулий місяць</option>
                     <option value="all">Увесь час</option>
                 </select>
                 <input type="text" id="guestSearch" placeholder="Пошук за ім'ям або телефоном..." class="search-input" style="flex:1;min-width:200px;">
-                <button type="button" id="btnSendGuestReport" class="btn-primary" onclick="downloadGuestReportToTelegram()" style="height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:8px;">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
-                    Надіслати звіт
+                <button type="button" id="btnSendGuestReport" class="btn-primary btn-report-tg" onclick="downloadGuestReportToTelegram()" title="Згенерує картку-картинку і надішле в Telegram">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                    Звіт у Telegram
                 </button>
             </div>
             <div id="guestMetricsRow" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 16px;">
@@ -1890,6 +1890,16 @@ input[type="number"] {
                     <div style="font-size:11px;font-weight:800;color:#B45309;text-transform:uppercase;letter-spacing:0.4px;">Повернення</div>
                     <div id="guestMetRate" style="font-size:22px;font-weight:900;color:#B45309;margin-top:6px;">0%</div>
                 </div>
+            </div>
+            <div style="margin:0 0 16px;padding:14px 16px;border-radius:14px;border:1px solid #BFDBFE;background:linear-gradient(90deg,#EFF6FF 0%,#F8FAFC 100%);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+                <div>
+                    <div style="font-size:13px;font-weight:800;color:#1D4ED8;">Звіт гостей у Telegram</div>
+                    <div style="font-size:12px;color:#64748B;margin-top:4px;font-weight:500;">Надішле преміум-картку (картинку) за обраний період у групу звітів гостей.</div>
+                </div>
+                <button type="button" id="btnSendGuestReportBar" class="btn-primary btn-report-tg" onclick="downloadGuestReportToTelegram()" style="background:#2563EB;border-color:#2563EB;">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                    Надіслати картку
+                </button>
             </div>
             <div id="guestFilterChips" style="display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap;">
                 <button type="button" class="guest-chip active" data-filter="all" onclick="setGuestFilter('all', this)" style="border:1px solid #D1D5DB;background:#111827;color:#FFF;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Усі</button>
@@ -5695,9 +5705,12 @@ function saveInlineTransaction(type, category, idx) {
         }
 
         window.downloadGuestReportToTelegram = async function downloadGuestReportToTelegram() {
-            const btn = document.getElementById('btnSendGuestReport');
-            const originalHtml = btn ? btn.innerHTML : '';
-            if (btn) { btn.disabled = true; btn.innerHTML = '<span>Надсилаємо...</span>'; }
+            const btns = [
+                document.getElementById('btnSendGuestReport'),
+                document.getElementById('btnSendGuestReportBar')
+            ].filter(Boolean);
+            const originals = btns.map(b => b.innerHTML);
+            btns.forEach(b => { b.disabled = true; b.innerHTML = '<span>Надсилаємо...</span>'; });
             try {
                 renderGuests((document.getElementById('guestSearch') || {}).value || '');
                 const stats = window._lastGuestStats;
@@ -5722,14 +5735,14 @@ function saveInlineTransaction(type, category, idx) {
                     })
                 });
                 const data = await res.json();
-                if (data.success) showToast('Звіт гостей надіслано в Telegram');
+                if (data.success) showToast('Картку звіту гостей надіслано в Telegram');
                 else showToast(data.message || data.error || 'Помилка відправки');
             } catch (e) {
                 if (e && e.message === 'UNAUTHORIZED') return;
                 console.error(e);
                 showToast('Помилка з\'єднання з API');
             } finally {
-                if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+                btns.forEach((b, i) => { b.disabled = false; b.innerHTML = originals[i]; });
             }
         };
 
