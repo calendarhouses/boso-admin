@@ -960,6 +960,7 @@
         .fin-group-item-actions .btn-secondary,
         .fin-group-item-actions .btn-outline-danger { flex: 1; justify-content: center; padding: 8px; font-size: 12px; }
         .fin-group-edit { display: none; padding: 12px; background: #FAFAFA; border: 1px solid #E5E7EB; border-radius: 12px; border-left: 4px solid currentColor; }
+        .fin-group-edit.is-open { display: block; }
         .fin-creditor-months {
             display: flex;
             flex-direction: column;
@@ -9647,11 +9648,12 @@ async function bosoSendRemainderPaymentSms() {
                     : `${dateLabel}: ${item.date || '—'}`;
                 const canEdit = allowEdit && item.isTrans && item.id != null && !item.isAuto;
                 const canOpenBooking = !canEdit && item.row != null;
+                const idJs = JSON.stringify(String(item.id));
                 let actions = '';
                 if (canEdit) {
                     actions = `<div class="fin-group-item-actions">
-                        <button type="button" class="btn-secondary" onclick="event.stopPropagation(); toggleFinGroupItemEdit(${JSON.stringify(String(item.id))})">Редагувати</button>
-                        <button type="button" class="btn-outline-danger" onclick="event.stopPropagation(); deleteGenericItem('transaction', ${JSON.stringify(item.id)})">Видалити</button>
+                        <button type="button" class="btn-secondary" onclick='event.stopPropagation(); toggleFinGroupItemEdit(${idJs})'>Редагувати</button>
+                        <button type="button" class="btn-outline-danger" onclick='event.stopPropagation(); deleteGenericItem("transaction", ${idJs})'>Видалити</button>
                     </div>`;
                 } else if (canOpenBooking) {
                     actions = `<div class="fin-group-item-actions">
@@ -9660,28 +9662,36 @@ async function bosoSendRemainderPaymentSms() {
                 }
                 let editBlock = '';
                 if (canEdit) {
-                    const t = (transactions || []).find(x => String(x.id) === String(item.id));
-                    if (t) {
-                        const tColor = t.type === 'income' ? '#059669' : '#DC2626';
-                        editBlock = `<div id="finGroupEdit-${t.id}" class="fin-group-edit" style="color:${tColor};">
-                            <div class="form-grid" style="gap:10px;margin-bottom:10px;">
-                                <div class="form-group" style="margin-bottom:0;">
-                                    <label>Сума (грн)</label>
-                                    <input type="number" inputmode="numeric" id="editAmt-${t.id}" value="${t.amount}" min="1" style="font-weight:800;font-size:16px;color:${tColor};background:#FFF;width:100%;">
-                                </div>
-                                <div class="form-group" style="margin-bottom:0;position:relative;">
-                                    <label>Дата</label>
-                                    <input type="text" id="editDate-${t.id}" class="it-date-picker" value="${t.date}" style="background:#FFF;">
-                                </div>
+                    const found = (transactions || []).find(x => String(x.id) === String(item.id));
+                    const t = found || {
+                        id: item.id,
+                        amount: item.amount,
+                        date: item.rawDateValue || '',
+                        comment: item.comment || item.name || '',
+                        type: item.type || 'expense',
+                        paymentMethod: item.paymentMethod || 'Готівка'
+                    };
+                    const tid = t.id;
+                    const tidJs = JSON.stringify(String(tid));
+                    const tColor = t.type === 'income' ? '#059669' : '#DC2626';
+                    editBlock = `<div id="finGroupEdit-${tid}" class="fin-group-edit" style="color:${tColor};">
+                        <div class="form-grid" style="gap:10px;margin-bottom:10px;">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label>Сума (грн)</label>
+                                <input type="number" inputmode="numeric" id="editAmt-${tid}" value="${t.amount}" min="1" style="font-weight:800;font-size:16px;color:${tColor};background:#FFF;width:100%;">
                             </div>
-                            ${t.type === 'income' ? bosoRenderIncomePayMethodBlock('editPay-' + t.id, t.paymentMethod || 'Готівка') : ''}
-                            <div class="form-group"><label>Коментар</label><input type="text" id="editComm-${t.id}" value="${(t.comment || '').replace(/"/g, '&quot;')}" style="background:#FFF;width:100%;"></div>
-                            <div style="display:flex;gap:8px;">
-                                <button type="button" class="btn-secondary" style="flex:1;justify-content:center;" onclick="event.stopPropagation(); toggleFinGroupItemEdit(${JSON.stringify(String(t.id))})">Скасувати</button>
-                                <button type="button" class="btn-primary" style="flex:1;justify-content:center;background:${tColor};border-color:${tColor};" onclick="event.stopPropagation(); saveInlineEdit(${JSON.stringify(t.id)})">Зберегти</button>
+                            <div class="form-group" style="margin-bottom:0;position:relative;">
+                                <label>Дата</label>
+                                <input type="text" id="editDate-${tid}" class="it-date-picker" value="${t.date}" style="background:#FFF;">
                             </div>
-                        </div>`;
-                    }
+                        </div>
+                        ${t.type === 'income' ? bosoRenderIncomePayMethodBlock('editPay-' + tid, t.paymentMethod || 'Готівка') : ''}
+                        <div class="form-group"><label>Коментар</label><input type="text" id="editComm-${tid}" value="${(t.comment || '').replace(/"/g, '&quot;')}" style="background:#FFF;width:100%;"></div>
+                        <div style="display:flex;gap:8px;">
+                            <button type="button" class="btn-secondary" style="flex:1;justify-content:center;" onclick='event.stopPropagation(); toggleFinGroupItemEdit(${tidJs})'>Скасувати</button>
+                            <button type="button" class="btn-primary" style="flex:1;justify-content:center;background:${tColor};border-color:${tColor};" onclick='event.stopPropagation(); saveInlineEdit(${tidJs})'>Зберегти</button>
+                        </div>
+                    </div>`;
                 }
                 return `<div class="fin-group-item">
                     <div class="fin-group-item-top">
@@ -9705,7 +9715,10 @@ async function bosoSendRemainderPaymentSms() {
             const willOpen = !panel.classList.contains('is-open');
             document.querySelectorAll('.fin-group-panel-mob').forEach(r => r.classList.remove('is-open'));
             document.querySelectorAll('.fin-mob-row[id^="mainRow-group-"]').forEach(el => el.classList.remove('fin-group-open'));
-            document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
+            document.querySelectorAll('.fin-group-edit').forEach(el => {
+                el.classList.remove('is-open');
+                el.style.display = 'none';
+            });
             if (willOpen) {
                 panel.classList.add('is-open');
                 if (trigger) trigger.classList.add('fin-group-open');
@@ -9719,13 +9732,17 @@ async function bosoSendRemainderPaymentSms() {
                 toggleEditFinRow(id);
                 return;
             }
-            const willOpen = box.style.display === 'none' || !box.style.display;
-            document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
+            const willOpen = !box.classList.contains('is-open');
+            document.querySelectorAll('.fin-group-edit').forEach(el => {
+                el.classList.remove('is-open');
+                el.style.display = 'none';
+            });
             document.querySelectorAll('div[id^="editRow-"]').forEach(row => { row.style.display = 'none'; });
             if (willOpen) {
+                box.classList.add('is-open');
                 box.style.display = 'block';
                 const dateInput = document.getElementById('editDate-' + id);
-                if (dateInput && !dateInput._flatpickr) {
+                if (dateInput && !dateInput._flatpickr && typeof flatpickr === 'function') {
                     flatpickr(dateInput, { locale: 'uk', dateFormat: 'Y-m-d', altInput: true, altFormat: 'd.m.Y', disableMobile: 'true' });
                 }
                 setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
@@ -9747,7 +9764,10 @@ async function bosoSendRemainderPaymentSms() {
             
             if (editRow.style.display === 'none') {
                 document.querySelectorAll('div[id^="editRow-"]').forEach(row => row.style.display = 'none');
-                document.querySelectorAll('.fin-group-edit').forEach(el => { el.style.display = 'none'; });
+                document.querySelectorAll('.fin-group-edit').forEach(el => {
+                    el.classList.remove('is-open');
+                    el.style.display = 'none';
+                });
                 document.querySelectorAll('div[id^="mainRow-"]').forEach(row => {
                     if (!String(row.id || '').startsWith('mainRow-group-')) row.style.display = 'flex';
                 });
