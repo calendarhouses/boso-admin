@@ -8698,7 +8698,7 @@ async function bosoSendRemainderPaymentSms() {
             });
 
             const incomeLines = [];
-            if (breakdown.base > 0) incomeLines.push({ title: 'Оренда котеджів', amount: breakdown.base, sub: 'Заїзди періоду' });
+            if (breakdown.base > 0) incomeLines.push({ title: 'Оренда котеджів', amount: breakdown.base, sub: '' });
             if (breakdown.guests > 0) incomeLines.push({ title: 'Додаткові гості', amount: breakdown.guests, sub: '' });
             if (breakdown.pets > 0) incomeLines.push({ title: 'Тварини', amount: breakdown.pets, sub: '' });
             if (breakdown.earlyLate > 0) incomeLines.push({ title: 'Гнучкий графік', amount: breakdown.earlyLate, sub: '' });
@@ -10774,13 +10774,14 @@ async function captureFinanceReportCard(report) {
         const amountColor = isIncome ? '#059669' : '#DC2626';
         const iconBg = isIncome ? '#ECFDF5' : '#FEF2F2';
         const iconColor = isIncome ? '#059669' : '#DC2626';
-        return `<div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:12px;">
+        const hasSub = !!(l.sub && String(l.sub).trim());
+        return `<div style="display:flex;align-items:${hasSub ? 'flex-start' : 'center'};gap:12px;margin-bottom:12px;">
             ${iconBox(getCatPath(l.title), iconBg, iconColor, 40)}
-            <div style="flex:1;min-width:0;padding-top:2px;">
+            <div style="flex:1;min-width:0;">
                 <div style="font-size:15px;font-weight:700;color:#111827;line-height:1.3;">${esc(l.title)}</div>
-                ${l.sub ? `<div style="font-size:12px;color:#9CA3AF;margin-top:3px;font-weight:500;">${esc(l.sub)}</div>` : ''}
+                ${hasSub ? `<div style="font-size:12px;color:#9CA3AF;margin-top:3px;font-weight:500;">${esc(l.sub)}</div>` : ''}
             </div>
-            <div style="font-size:15px;font-weight:900;color:${amountColor};white-space:nowrap;padding-top:2px;">${formatMoneyUa(l.amount)}</div>
+            <div style="font-size:15px;font-weight:900;color:${amountColor};white-space:nowrap;">${formatMoneyUa(l.amount)}</div>
         </div>`;
     };
 
@@ -10827,18 +10828,17 @@ async function captureFinanceReportCard(report) {
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px;">
-            <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:14px;text-align:center;">
-                <div style="font-size:11px;font-weight:800;color:#059669;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Доходи</div>
+            <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:16px 12px;text-align:center;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;">
+                <div style="font-size:11px;font-weight:800;color:#059669;text-transform:uppercase;letter-spacing:0.5px;">Доходи</div>
                 <div style="font-size:18px;font-weight:900;color:#047857;line-height:1.2;">${formatMoneyUa(report.totalIncome)}</div>
-                <div style="font-size:10px;color:#6B7280;font-weight:600;margin-top:6px;">заїзди періоду</div>
-                ${(Number(report.incomeFromCreditor) || 0) > 0 ? `<div style="font-size:10px;color:#B45309;font-weight:600;margin-top:4px;">кредиторка: ${formatMoneyUa(report.incomeFromCreditor)}</div>` : ''}
+                ${(Number(report.incomeFromCreditor) || 0) > 0 ? `<div style="font-size:10px;color:#B45309;font-weight:600;">кредиторка: ${formatMoneyUa(report.incomeFromCreditor)}</div>` : ''}
             </div>
-            <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:14px;text-align:center;">
-                <div style="font-size:11px;font-weight:800;color:#DC2626;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Витрати</div>
+            <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:16px 12px;text-align:center;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;">
+                <div style="font-size:11px;font-weight:800;color:#DC2626;text-transform:uppercase;letter-spacing:0.5px;">Витрати</div>
                 <div style="font-size:18px;font-weight:900;color:#B91C1C;line-height:1.2;">${formatMoneyUa(report.totalExpense)}</div>
             </div>
-            <div style="background:#F8FAF7;border:1px solid #BFE0A6;border-radius:12px;padding:14px;text-align:center;">
-                <div style="font-size:11px;font-weight:800;color:#556B2F;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Прибуток</div>
+            <div style="background:#F8FAF7;border:1px solid #BFE0A6;border-radius:12px;padding:16px 12px;text-align:center;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;">
+                <div style="font-size:11px;font-weight:800;color:#556B2F;text-transform:uppercase;letter-spacing:0.5px;">Прибуток</div>
                 <div style="font-size:18px;font-weight:900;color:#111827;line-height:1.2;">${formatMoneyUa(report.profit)}</div>
             </div>
         </div>
@@ -10863,28 +10863,21 @@ async function captureFinanceReportCard(report) {
                     </div>`
                 ).join('')}</div>`;
             };
+            const accCard = (bg, border, titleColor, title, amount, dateColor, dateLabel, monthsHtml) => `
+            <div style="background:${bg};border:1px solid ${border};border-radius:12px;padding:14px 12px;text-align:center;min-height:108px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;">
+                <div style="font-size:10px;font-weight:800;color:${titleColor};text-transform:uppercase;letter-spacing:0;">${title}</div>
+                <div style="font-size:15px;font-weight:900;color:${titleColor};line-height:1.2;">${formatMoneyUa(amount)}</div>
+                <div style="font-size:10px;color:${dateColor};font-weight:600;">на ${esc(dateLabel)}</div>
+                ${monthsHtml || ''}
+            </div>`;
             return `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-            <div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:9px;font-weight:800;color:#B45309;text-transform:uppercase;">Кредиторка (поч.)</div>
-                <div style="font-size:15px;font-weight:900;color:#B45309;">${formatMoneyUa(accStart.creditorTotal)}</div>
-                ${renderMonths(accStart.creditorByMonth)}
-            </div>
-            <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:9px;font-weight:800;color:#2563EB;text-transform:uppercase;">Дебіторка (поч.)</div>
-                <div style="font-size:15px;font-weight:900;color:#2563EB;">${formatMoneyUa(accStart.debtorTotal)}</div>
-            </div>
+            ${accCard('#FFFBEB', '#FCD34D', '#B45309', 'Кредиторка (початок)', accStart.creditorTotal, '#92400E', accStart.snapshotLabel || 'початок', renderMonths(accStart.creditorByMonth))}
+            ${accCard('#EFF6FF', '#BFDBFE', '#2563EB', 'Дебіторка (початок)', accStart.debtorTotal, '#3B82F6', accStart.snapshotLabel || 'початок', '')}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;">
-            <div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:9px;font-weight:800;color:#B45309;text-transform:uppercase;">Кредиторка (кін.)</div>
-                <div style="font-size:15px;font-weight:900;color:#B45309;">${formatMoneyUa(accEnd.creditorTotal)}</div>
-                ${renderMonths(accEnd.creditorByMonth)}
-            </div>
-            <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;text-align:center;">
-                <div style="font-size:9px;font-weight:800;color:#2563EB;text-transform:uppercase;">Дебіторка (кін.)</div>
-                <div style="font-size:15px;font-weight:900;color:#2563EB;">${formatMoneyUa(accEnd.debtorTotal)}</div>
-            </div>
+            ${accCard('#FFFBEB', '#FCD34D', '#B45309', 'Кредиторка (кінець)', accEnd.creditorTotal, '#92400E', accEnd.snapshotLabel || 'кінець', renderMonths(accEnd.creditorByMonth))}
+            ${accCard('#EFF6FF', '#BFDBFE', '#2563EB', 'Дебіторка (кінець)', accEnd.debtorTotal, '#3B82F6', accEnd.snapshotLabel || 'кінець', '')}
         </div>`;
         })() : ''}
 
