@@ -1888,15 +1888,15 @@ input[type="number"] {
                 </button>
             </div>
             <div id="guestMetricsRow" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 16px;">
-                <div style="background:#F8FAF7;border:1px solid #D1E7C0;border-radius:14px;padding:14px 16px;">
+                <div class="guest-metric-card" data-filter="all" onclick="setGuestFilter('all')" style="background:#F8FAF7;border:2px solid #556B2F;border-radius:14px;padding:14px 16px;cursor:pointer;transition:0.15s;box-shadow:0 0 0 3px rgba(85,107,47,0.12);">
                     <div style="font-size:11px;font-weight:800;color:#556B2F;text-transform:uppercase;letter-spacing:0.4px;">Унікальні</div>
                     <div id="guestMetUnique" style="font-size:22px;font-weight:900;color:#111827;margin-top:6px;">0</div>
                 </div>
-                <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:14px;padding:14px 16px;">
+                <div class="guest-metric-card" data-filter="new" onclick="setGuestFilter('new')" style="background:#ECFDF5;border:2px solid #A7F3D0;border-radius:14px;padding:14px 16px;cursor:pointer;transition:0.15s;">
                     <div style="font-size:11px;font-weight:800;color:#059669;text-transform:uppercase;letter-spacing:0.4px;">Нові</div>
                     <div id="guestMetNew" style="font-size:22px;font-weight:900;color:#047857;margin-top:6px;">0</div>
                 </div>
-                <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:14px;padding:14px 16px;">
+                <div class="guest-metric-card" data-filter="returning" onclick="setGuestFilter('returning')" style="background:#EFF6FF;border:2px solid #BFDBFE;border-radius:14px;padding:14px 16px;cursor:pointer;transition:0.15s;">
                     <div style="font-size:11px;font-weight:800;color:#2563EB;text-transform:uppercase;letter-spacing:0.4px;">Повторні</div>
                     <div id="guestMetReturning" style="font-size:22px;font-weight:900;color:#1D4ED8;margin-top:6px;">0</div>
                 </div>
@@ -1906,9 +1906,9 @@ input[type="number"] {
                 </div>
             </div>
             <div id="guestFilterChips" style="display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap;">
-                <button type="button" class="guest-chip active" data-filter="all" onclick="setGuestFilter('all', this)" style="border:1px solid #D1D5DB;background:#111827;color:#FFF;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Усі</button>
-                <button type="button" class="guest-chip" data-filter="new" onclick="setGuestFilter('new', this)" style="border:1px solid #A7F3D0;background:#ECFDF5;color:#047857;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Нові</button>
-                <button type="button" class="guest-chip" data-filter="returning" onclick="setGuestFilter('returning', this)" style="border:1px solid #BFDBFE;background:#EFF6FF;color:#1D4ED8;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Повторні</button>
+                <button type="button" class="guest-chip active" data-filter="all" onclick="setGuestFilter('all')" style="border:1px solid #D1D5DB;background:#111827;color:#FFF;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Усі</button>
+                <button type="button" class="guest-chip" data-filter="new" onclick="setGuestFilter('new')" style="border:1px solid #A7F3D0;background:#ECFDF5;color:#047857;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Нові</button>
+                <button type="button" class="guest-chip" data-filter="returning" onclick="setGuestFilter('returning')" style="border:1px solid #BFDBFE;background:#EFF6FF;color:#1D4ED8;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Повторні</button>
             </div>
             <p id="guestPeriodHint" style="font-size:12px;color:#6B7280;margin:0 0 12px;"></p>
             <table>
@@ -5593,7 +5593,7 @@ function saveInlineTransaction(type, category, idx) {
             };
         }
 
-        function setGuestFilter(filter, btn) {
+        function setGuestFilter(filter) {
             window._guestFilter = filter || 'all';
             document.querySelectorAll('#guestFilterChips .guest-chip').forEach(el => {
                 const f = el.getAttribute('data-filter');
@@ -5601,6 +5601,20 @@ function saveInlineTransaction(type, category, idx) {
                 el.style.background = active ? (f === 'new' ? '#059669' : f === 'returning' ? '#2563EB' : '#111827') : (f === 'new' ? '#ECFDF5' : f === 'returning' ? '#EFF6FF' : '#FFF');
                 el.style.color = active ? '#FFF' : (f === 'new' ? '#047857' : f === 'returning' ? '#1D4ED8' : '#374151');
                 el.style.borderColor = active ? 'transparent' : (f === 'new' ? '#A7F3D0' : f === 'returning' ? '#BFDBFE' : '#D1D5DB');
+            });
+            document.querySelectorAll('#guestMetricsRow .guest-metric-card').forEach(el => {
+                const f = el.getAttribute('data-filter');
+                const active = f === window._guestFilter;
+                if (f === 'all') {
+                    el.style.borderColor = active ? '#556B2F' : '#D1E7C0';
+                    el.style.boxShadow = active ? '0 0 0 3px rgba(85,107,47,0.15)' : 'none';
+                } else if (f === 'new') {
+                    el.style.borderColor = active ? '#059669' : '#A7F3D0';
+                    el.style.boxShadow = active ? '0 0 0 3px rgba(5,150,105,0.18)' : 'none';
+                } else if (f === 'returning') {
+                    el.style.borderColor = active ? '#2563EB' : '#BFDBFE';
+                    el.style.boxShadow = active ? '0 0 0 3px rgba(37,99,235,0.18)' : 'none';
+                }
             });
             renderGuests((document.getElementById('guestSearch') || {}).value || '');
         }
