@@ -5779,7 +5779,7 @@ function saveInlineTransaction(type, category, idx) {
                     showToast('Не вдалося згенерувати картку');
                     return;
                 }
-                const caption = `👥 <b>ЗВІТ ГОСТЕЙ</b>\n<i>${stats.periodLabel || ''}</i>`;
+                const caption = '👥 <b>ЗВІТ ГОСТЕЙ</b>';
                 const res = await BosoAuth.apiFetch(API_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
