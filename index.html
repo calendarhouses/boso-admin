@@ -5514,6 +5514,19 @@ function saveInlineTransaction(type, category, idx) {
             return { startDate, endDate, label, period };
         }
 
+        /** Один заїзд = ті самі дати (навіть якщо кілька котеджів). */
+        function bosoGuestStayKey(checkIn, checkOut) {
+            const fmt = (d) => {
+                const x = bosoDateOnly(d);
+                if (!x || isNaN(x.getTime())) return '';
+                return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+            };
+            const a = fmt(checkIn);
+            if (!a) return '';
+            const b = fmt(checkOut) || a;
+            return a + '|' + b;
+        }
+
         function gatherGuestStatsForPeriod(bookings, startDate, endDate) {
             const start = bosoDateOnly(startDate);
             const end = bosoDateOnly(endDate);
@@ -5525,7 +5538,10 @@ function saveInlineTransaction(type, category, idx) {
                 const checkIn = parseSafeDate(b.checkIn);
                 if (!checkIn || isNaN(checkIn.getTime())) return;
                 const name = String(b.name || '').replace(' (Ручна бронь)', '').trim() || 'Гість';
-                if (!byPhone[phone]) byPhone[phone] = { phone, name, visits: [] };
+                if (!byPhone[phone]) byPhone[phone] = { phone, name, visits: [], stayKeys: {} };
+                const stayKey = bosoGuestStayKey(b.checkIn, b.checkOut);
+                if (!stayKey || byPhone[phone].stayKeys[stayKey]) return;
+                byPhone[phone].stayKeys[stayKey] = true;
                 byPhone[phone].visits.push({ checkIn, name });
                 byPhone[phone].name = name;
             });
