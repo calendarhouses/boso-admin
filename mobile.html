@@ -730,6 +730,9 @@
         }
         .reports-toolbar-row .custom-select-wrapper { min-width: 0; height: 100%; }
         .reports-toolbar-row .custom-select-trigger { height: 100%; min-height: 52px; }
+        @keyframes bosoBtnSpin { to { transform: rotate(360deg); } }
+        .boso-btn-spin { animation: bosoBtnSpin 0.7s linear infinite; flex-shrink: 0; }
+        .btn-report-tg[disabled], .btn-report-tg[aria-busy="true"] { opacity: 0.85; cursor: wait; pointer-events: none; }
         .reports-toolbar-row .btn-report-tg {
             width: auto;
             height: 100%;
@@ -4150,10 +4153,28 @@
             }
         }
 
+        function bosoSetReportBtnLoading(btn, isLoading, originalHtml, label) {
+            if (!btn) return;
+            if (isLoading) {
+                btn.disabled = true;
+                btn.setAttribute('aria-busy', 'true');
+                btn.innerHTML = `<svg class="boso-btn-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"></circle><path d="M21 12a9 9 0 00-9-9" stroke-linecap="round"></path></svg><span>${label || 'Надсилаємо...'}</span>`;
+                btn.style.display = 'inline-flex';
+                btn.style.alignItems = 'center';
+                btn.style.gap = '8px';
+                btn.style.justifyContent = 'center';
+            } else {
+                btn.disabled = false;
+                btn.removeAttribute('aria-busy');
+                btn.innerHTML = originalHtml;
+            }
+        }
+
         window.downloadGuestReportToTelegram = async function downloadGuestReportToTelegram() {
             const btn = document.getElementById('btnSendGuestReport');
+            if (btn && btn.disabled) return;
             const originalHtml = btn ? btn.innerHTML : '';
-            if (btn) { btn.disabled = true; btn.innerHTML = '...'; }
+            bosoSetReportBtnLoading(btn, true, originalHtml, 'Надсилаємо...');
             try {
                 renderGuests((document.getElementById('guestSearch') || {}).value || '');
                 const stats = window._lastGuestStats;
@@ -4172,7 +4193,7 @@
                 if (e && e.message === 'UNAUTHORIZED') return;
                 showToast('Помилка API');
             } finally {
-                if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+                bosoSetReportBtnLoading(btn, false, originalHtml);
             }
         };
 
@@ -8747,11 +8768,9 @@ async function bosoSendRemainderPaymentSms() {
 
         async function downloadFinanceReportToTelegram() {
             const btn = document.getElementById('btnDownloadFinanceReport');
+            if (btn && btn.disabled) return;
             const originalHtml = btn ? btn.innerHTML : '';
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<span>Надсилаємо...</span>';
-            }
+            bosoSetReportBtnLoading(btn, true, originalHtml, 'Надсилаємо...');
 
             try {
                 const report = gatherFinanceReportForPeriod();
@@ -8807,10 +8826,7 @@ async function bosoSendRemainderPaymentSms() {
                 window._financeReportErrorMsg = 'Помилка з\'єднання з API.';
                 showFinanceReportResultModal('error');
             } finally {
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = originalHtml;
-                }
+                bosoSetReportBtnLoading(btn, false, originalHtml);
             }
         }
 
