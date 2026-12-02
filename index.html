@@ -1862,12 +1862,26 @@ input[type="number"] {
 
         <div id="view-guests" class="card" style="display: none;">
             <div class="toolbar" style="flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px;">
-                <select id="guestPeriodVal" onchange="renderGuests(document.getElementById('guestSearch').value)" style="height:46px;border-radius:12px;border:1px solid #D1D5DB;padding:0 14px;font-weight:600;color:#374151;background:#FFF;flex-shrink:0;">
-                    <option value="current">Цей місяць</option>
-                    <option value="previous">Минулий місяць</option>
-                    <option value="all">Увесь час</option>
-                </select>
-                <input type="text" id="guestSearch" placeholder="Пошук за ім'ям або телефоном..." class="search-input" style="flex:1;min-width:200px;">
+                <div style="position: relative; flex-shrink: 0;">
+                    <div style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #D1D5DB; background: #FFF; display: flex; align-items: center; justify-content: center; color: #4B5563; pointer-events: none;">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"></path></svg>
+                    </div>
+                    <input type="text" id="customGuestRange" style="position: absolute; top:0; left:0; width:100%; height:100%; opacity:0; cursor: pointer;">
+                </div>
+                <div class="custom-select-wrapper" id="guestPeriodWrapper" style="width: 220px; flex-shrink: 0;">
+                    <div class="custom-select-trigger" onclick="toggleCustomSelect('guestPeriodWrapper')">
+                        <span id="guestPeriodText">Поточний місяць</span>
+                        <svg width="16" height="16" fill="none" stroke="#6B7280" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                    </div>
+                    <div class="custom-select-options">
+                        <div class="custom-option selected" onclick="selectOption('guestPeriodWrapper', 'guestPeriodVal', 'current', this, 'Поточний місяць')">Поточний місяць</div>
+                        <div class="custom-option" onclick="selectOption('guestPeriodWrapper', 'guestPeriodVal', 'prev', this, 'Минулий місяць')">Минулий місяць</div>
+                        <div class="custom-option" onclick="selectOption('guestPeriodWrapper', 'guestPeriodVal', 'year', this, 'За весь рік')">За весь рік</div>
+                        <div class="custom-option" onclick="selectOption('guestPeriodWrapper', 'guestPeriodVal', 'all', this, 'За весь час')">За весь час</div>
+                    </div>
+                </div>
+                <input type="hidden" id="guestPeriodVal" value="current">
+                <input type="text" id="guestSearch" placeholder="Пошук за ім'ям або телефоном..." class="search-input" style="flex:1;min-width:180px;">
                 <button type="button" id="btnSendGuestReport" class="btn-primary btn-report-tg" onclick="downloadGuestReportToTelegram()" title="Згенерує картку-картинку і надішле в Telegram">
                     <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
                     Звіт у Telegram
@@ -5470,22 +5484,30 @@ function saveInlineTransaction(type, category, idx) {
 
         function getGuestPeriodRange() {
             const period = (document.getElementById('guestPeriodVal') || {}).value || 'current';
+            const labelEl = document.getElementById('guestPeriodText');
             const now = new Date();
-            let startDate, endDate, label;
-            if (period === 'previous') {
+            let startDate, endDate, label = labelEl ? labelEl.innerText : '';
+            if (period === 'prev') {
                 startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-                endDate = new Date(now.getFullYear(), now.getMonth(), 0);
-                endDate.setHours(23, 59, 59, 999);
+                endDate = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
                 label = startDate.toLocaleDateString('uk-UA', { month: 'long', year: 'numeric' });
                 label = label.charAt(0).toUpperCase() + label.slice(1);
+            } else if (period === 'year') {
+                startDate = new Date(now.getFullYear(), 0, 1);
+                endDate = new Date(now.getFullYear(), 11, 31, 23, 59, 59);
+                label = 'За весь рік';
+            } else if (period === 'custom' && typeof guestRangePicker !== 'undefined' && guestRangePicker.selectedDates.length === 2) {
+                startDate = new Date(guestRangePicker.selectedDates[0]);
+                startDate.setHours(0, 0, 0, 0);
+                endDate = new Date(guestRangePicker.selectedDates[1]);
+                endDate.setHours(23, 59, 59, 999);
             } else if (period === 'all') {
                 startDate = new Date(2000, 0, 1);
-                endDate = new Date(now.getFullYear() + 1, 11, 31);
+                endDate = new Date(2100, 0, 1);
                 label = 'Увесь час';
             } else {
                 startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-                endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-                endDate.setHours(23, 59, 59, 999);
+                endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
                 label = startDate.toLocaleDateString('uk-UA', { month: 'long', year: 'numeric' });
                 label = label.charAt(0).toUpperCase() + label.slice(1);
             }
@@ -8299,6 +8321,21 @@ const checkInPicker = flatpickr("#adminCheckIn", { locale: "uk", dateFormat: "Y-
                 }
             } 
         });
+        const guestRangePicker = flatpickr("#customGuestRange", {
+            locale: "uk",
+            mode: "range",
+            dateFormat: "Y-m-d",
+            onChange: function(selectedDates) {
+                if (selectedDates.length === 2) {
+                    document.getElementById('guestPeriodVal').value = 'custom';
+                    const d1 = selectedDates[0].toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' });
+                    const d2 = selectedDates[1].toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' });
+                    document.getElementById('guestPeriodText').innerText = `${d1} — ${d2}`;
+                    document.querySelectorAll('#guestPeriodWrapper .custom-option').forEach(opt => opt.classList.remove('selected'));
+                    renderGuests((document.getElementById('guestSearch') || {}).value || '');
+                }
+            }
+        });
         
 document.querySelectorAll('.status-btn').forEach(btn => { 
     btn.addEventListener('click', function() { document.querySelectorAll('.status-btn').forEach(b => b.classList.remove('active')); this.classList.add('active'); }); 
@@ -9140,6 +9177,12 @@ function selectOption(wrapperId, inputId, value, element = null, displayText = n
             reportRangePicker.clear(); 
         }
         calculateAnalytics(); // 🟢 Оновлюємо звіти
+    }
+    if (inputId === 'guestPeriodVal') {
+        if (value !== 'custom' && typeof guestRangePicker !== 'undefined') {
+            guestRangePicker.clear();
+        }
+        renderGuests((document.getElementById('guestSearch') || {}).value || '');
     }
 }
 
