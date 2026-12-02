@@ -931,6 +931,37 @@
         .fin-box.fin-accrual-debtor { background: #EFF6FF; border-color: #BFDBFE; }
         .fin-box.fin-accrual-debtor span, .fin-box.fin-accrual-debtor h3 { color: #2563EB; }
         .fin-box .fin-accrual-note { font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; opacity: 0.75; }
+        .fin-creditor-months {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            width: 100%;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px solid rgba(180, 83, 9, 0.2);
+        }
+        .fin-creditor-months:empty { display: none; margin: 0; padding: 0; border: 0; }
+        .fin-box .fin-creditor-month-row,
+        .metric-card .fin-creditor-month-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 6px;
+            font-size: 10px;
+            font-weight: 600;
+            line-height: 1.3;
+            text-transform: none;
+            letter-spacing: 0;
+            color: #92400E;
+        }
+        .fin-box .fin-creditor-month-row .amt,
+        .metric-card .fin-creditor-month-row .amt {
+            font-weight: 800;
+            color: #B45309;
+            white-space: nowrap;
+            text-transform: none;
+            letter-spacing: 0;
+        }
         .payment-journal { margin-top: 12px; padding-top: 12px; border-top: 1px solid #E5E7EB; }
         .payment-journal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
         .payment-journal-title { font-size: 12px; font-weight: 700; color: #374151; margin: 0 0 2px; }
@@ -1628,31 +1659,20 @@
                 <div class="finance-accrual-row finance-accrual-4" id="accrualSummaryPanel">
                     <div class="fin-box fin-accrual-creditor" onclick="openUniversalDetails('creditorStart', 'Кредиторка (початок)', '#B45309', '#FFFBEB', 'Сума')">
                         <span>Кредиторка</span><h3 id="finCreditorStart">0 грн</h3><span class="fin-accrual-note">на початок</span>
+                        <div id="finCreditorStartMonths" class="fin-creditor-months"></div>
                     </div>
                     <div class="fin-box fin-accrual-debtor" onclick="openUniversalDetails('accrualDebtorStart', 'Дебіторка (початок)', '#2563EB', '#EFF6FF', 'Сума')">
                         <span>Дебіторка</span><h3 id="finDebtorStart">0 грн</h3><span class="fin-accrual-note">на початок</span>
                     </div>
                     <div class="fin-box fin-accrual-creditor" onclick="openUniversalDetails('creditor', 'Кредиторка (кінець)', '#B45309', '#FFFBEB', 'Сума')">
                         <span>Кредиторка</span><h3 id="finCreditor">0 грн</h3><span class="fin-accrual-note">на кінець</span>
+                        <div id="finCreditorMonths" class="fin-creditor-months"></div>
                     </div>
                     <div class="fin-box fin-accrual-debtor" onclick="openUniversalDetails('accrualDebtor', 'Дебіторка (кінець)', '#2563EB', '#EFF6FF', 'Сума')">
                         <span>Дебіторка</span><h3 id="finDebtor">0 грн</h3><span class="fin-accrual-note">на кінець</span>
                     </div>
                 </div>
-                <div id="creditorByMonthPanel" style="display:none;margin:0 0 12px;padding:12px 14px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:14px;">
-                    <div style="font-size:10px;font-weight:800;color:#B45309;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:8px;">Кредиторка по місяцях заїзду</div>
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-                        <div>
-                            <div style="font-size:11px;font-weight:700;color:#92400E;margin-bottom:4px;">На початок</div>
-                            <div id="creditorByMonthStart"></div>
-                        </div>
-                        <div>
-                            <div style="font-size:11px;font-weight:700;color:#92400E;margin-bottom:4px;">На кінець</div>
-                            <div id="creditorByMonthEnd"></div>
-                        </div>
-                    </div>
-                </div>
-                <p id="accrualHintText" style="font-size:11px;color:#6B7280;margin:0 0 12px;line-height:1.4;">Кредиторка — гроші в касі, послуга попереду. Дебіторка — послуга надана, гроші не закриті. Кредиторка з розбивкою по місяцях заїзду.</p>
+                <p id="accrualHintText" style="font-size:11px;color:#6B7280;margin:0 0 12px;line-height:1.4;">Кредиторка — гроші в касі, послуга попереду. Дебіторка — послуга надана, гроші не закриті. Місяці заїзду — компактно в картці кредиторки.</p>
 
                 <div style="position: relative;">
                     <div id="financeTableWrap" class="fade-section fade-visible">
@@ -1691,7 +1711,11 @@
                     </div>
                     <div class="metric-card" onclick="openUniversalDetails('creditorStart', 'Кредиторка (початок)', '#B45309', '#FFFBEB', 'Сума')">
                         <div class="mc-header"><div class="metric-icon" style="background:#FFFBEB; color:#B45309;"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div></div>
-                        <div class="mc-body"><span class="metric-title" style="color:#B45309;">Кредиторка (поч.)</span><span class="metric-val" id="metCreditorStart" style="color:#B45309;">0 грн</span></div>
+                        <div class="mc-body">
+                            <span class="metric-title" style="color:#B45309;">Кредиторка (поч.)</span>
+                            <span class="metric-val" id="metCreditorStart" style="color:#B45309;">0 грн</span>
+                            <div id="metCreditorStartMonths" class="fin-creditor-months"></div>
+                        </div>
                     </div>
                     <div class="metric-card" onclick="openUniversalDetails('accrualDebtorStart', 'Дебіторка (початок)', '#2563EB', '#EFF6FF', 'Сума')">
                         <div class="mc-header"><div class="metric-icon" style="background:#EFF6FF; color:#2563EB;"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></div></div>
@@ -1699,26 +1723,15 @@
                     </div>
                     <div class="metric-card" onclick="openUniversalDetails('creditor', 'Кредиторка (кінець)', '#B45309', '#FFFBEB', 'Сума')">
                         <div class="mc-header"><div class="metric-icon" style="background:#FFFBEB; color:#B45309;"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg></div></div>
-                        <div class="mc-body"><span class="metric-title" style="color:#B45309;">Кредиторка (кін.)</span><span class="metric-val" id="metCreditor" style="color:#B45309;">0 грн</span></div>
+                        <div class="mc-body">
+                            <span class="metric-title" style="color:#B45309;">Кредиторка (кін.)</span>
+                            <span class="metric-val" id="metCreditor" style="color:#B45309;">0 грн</span>
+                            <div id="metCreditorMonths" class="fin-creditor-months"></div>
+                        </div>
                     </div>
                     <div class="metric-card danger-card" onclick="openUniversalDetails('accrualDebtor', 'Дебіторка (кінець)', '#DC2626', '#FEF2F2', 'Сума')">
                         <div class="mc-header"><div class="metric-icon" style="background:#FEE2E2; color:#DC2626;"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></div></div>
                         <div class="mc-body"><span class="metric-title" style="color:#DC2626;">Дебіторка (кін.)</span><span class="metric-val" id="metAccrualDebtor" style="color:#DC2626;">0 грн</span></div>
-                    </div>
-                    <div id="metCreditorByMonthPanel" class="metric-card" style="display:none;grid-column:1 / -1;cursor:default;">
-                        <div class="mc-body" style="width:100%;">
-                            <span class="metric-title" style="color:#B45309;margin-bottom:8px;">Кредиторка по місяцях заїзду</span>
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;">
-                                <div>
-                                    <div style="font-size:11px;font-weight:700;color:#92400E;margin-bottom:4px;">На початок</div>
-                                    <div id="metCreditorStartMonths"></div>
-                                </div>
-                                <div>
-                                    <div style="font-size:11px;font-weight:700;color:#92400E;margin-bottom:4px;">На кінець</div>
-                                    <div id="metCreditorMonths"></div>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                     <div class="metric-card" onclick="openUniversalDetails('count', 'Список броней', '#2563EB', '#EFF6FF', '')">
                         <div class="mc-header"><div class="metric-icon" style="background:#EFF6FF; color:#2563EB;"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg></div></div>
@@ -8400,23 +8413,10 @@ async function bosoSendRemainderPaymentSms() {
                 count: monthMap[ym].count || 0
             })).filter(x => x.amount > 0);
         }
-        function bosoRenderCreditorByMonthHtml(months, emptyText, totalAmount) {
-            const total = Math.round(Number(totalAmount) || 0);
-            const totalRow = total > 0
-                ? `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.45;padding:2px 0 6px;margin-bottom:4px;border-bottom:1px solid #FDE68A;">
-                    <span style="color:#92400E;font-weight:800;">Разом</span>
-                    <span style="color:#B45309;font-weight:900;white-space:nowrap;">${total.toLocaleString('uk-UA')} ₴</span>
-                </div>`
-                : '';
-            if (!months || !months.length) {
-                if (totalRow) return totalRow + `<div style="font-size:11px;color:#9CA3AF;font-weight:600;">${emptyText || 'Немає розбивки'}</div>`;
-                return `<div style="font-size:11px;color:#9CA3AF;font-weight:600;">${emptyText || 'Немає кредиторки'}</div>`;
-            }
-            return totalRow + months.map(m => (
-                `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.45;padding:2px 0;">
-                    <span style="color:#92400E;font-weight:600;">${m.label}</span>
-                    <span style="color:#B45309;font-weight:800;white-space:nowrap;">${Math.round(m.amount).toLocaleString('uk-UA')} ₴</span>
-                </div>`
+        function bosoRenderCreditorByMonthHtml(months) {
+            if (!months || !months.length) return '';
+            return months.map(m => (
+                `<div class="fin-creditor-month-row"><div>${m.label}</div><div class="amt">${Math.round(m.amount).toLocaleString('uk-UA')} ₴</div></div>`
             )).join('');
         }
         function calculateAccrualBalancesAtDate(bookings, snapDate) {
@@ -8492,19 +8492,15 @@ async function bosoSendRemainderPaymentSms() {
                 if (a) { const el = document.getElementById(a); if (el) el.innerText = fmt(val); }
                 if (b) { const el = document.getElementById(b); if (el) el.innerText = fmt(val); }
             });
-            const startHtml = bosoRenderCreditorByMonthHtml(start.creditorByMonth || [], '', start.creditorTotal);
-            const endHtml = bosoRenderCreditorByMonthHtml(end.creditorByMonth || [], '', end.creditorTotal);
-            [['creditorByMonthStart', startHtml], ['creditorByMonthEnd', endHtml],
+            const startHtml = bosoRenderCreditorByMonthHtml(start.creditorByMonth || []);
+            const endHtml = bosoRenderCreditorByMonthHtml(end.creditorByMonth || []);
+            [['finCreditorStartMonths', startHtml], ['finCreditorMonths', endHtml],
              ['metCreditorStartMonths', startHtml], ['metCreditorMonths', endHtml]].forEach(([id, html]) => {
                 const el = document.getElementById(id);
                 if (el) el.innerHTML = html;
             });
-            const monthPanel = document.getElementById('creditorByMonthPanel');
-            if (monthPanel) monthPanel.style.display = (start.creditorTotal > 0 || end.creditorTotal > 0) ? '' : 'none';
-            const metMonthPanel = document.getElementById('metCreditorByMonthPanel');
-            if (metMonthPanel) metMonthPanel.style.display = (start.creditorTotal > 0 || end.creditorTotal > 0) ? '' : 'none';
             const hint = document.getElementById('accrualHintText');
-            if (hint) hint.innerText = `Кредиторка/дебіторка на початок (${start.snapshotLabel || '—'}) і кінець (${end.snapshotLabel || '—'}). Кредиторка — по місяцях заїзду.`;
+            if (hint) hint.innerText = `Кредиторка/дебіторка на початок (${start.snapshotLabel || '—'}) і кінець (${end.snapshotLabel || '—'}). Місяці заїзду — у картці кредиторки.`;
         }
         window.calculateAccrualBalances = calculateAccrualBalances;
 
@@ -10685,19 +10681,10 @@ async function captureFinanceReportCard(report) {
         ${report.accrual ? (() => {
             const accStart = report.accrual.start || report.accrual;
             const accEnd = report.accrual.end || report.accrual;
-            const renderMonths = (months, total) => {
-                const tot = Math.round(Number(total) || 0);
-                const totalLine = tot > 0
-                    ? `<div style="display:flex;justify-content:space-between;gap:6px;font-size:11px;line-height:1.35;padding:2px 0 5px;margin-bottom:3px;border-bottom:1px solid #FDE68A;">
-                        <span style="color:#92400E;font-weight:800;">Разом</span>
-                        <span style="color:#B45309;font-weight:900;white-space:nowrap;">${formatMoneyUa(tot)}</span>
-                    </div>`
-                    : '';
-                if (!months || !months.length) {
-                    return `<div style="margin-top:6px;text-align:left;">${totalLine}<div style="font-size:9px;color:#A16207;">немає розбивки</div></div>`;
-                }
-                return `<div style="margin-top:6px;text-align:left;">${totalLine}${months.map(m =>
-                    `<div style="display:flex;justify-content:space-between;gap:6px;font-size:10px;line-height:1.35;padding:1px 0;">
+            const renderMonths = (months) => {
+                if (!months || !months.length) return '';
+                return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(180,83,9,0.2);text-align:left;">${months.map(m =>
+                    `<div style="display:flex;justify-content:space-between;gap:6px;font-size:10px;line-height:1.3;padding:1px 0;">
                         <span style="color:#92400E;font-weight:600;">${esc(m.label)}</span>
                         <span style="color:#B45309;font-weight:800;white-space:nowrap;">${formatMoneyUa(m.amount)}</span>
                     </div>`
@@ -10708,7 +10695,7 @@ async function captureFinanceReportCard(report) {
             <div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:12px;padding:12px;text-align:center;">
                 <div style="font-size:9px;font-weight:800;color:#B45309;text-transform:uppercase;">Кредиторка (поч.)</div>
                 <div style="font-size:15px;font-weight:900;color:#B45309;">${formatMoneyUa(accStart.creditorTotal)}</div>
-                ${renderMonths(accStart.creditorByMonth, accStart.creditorTotal)}
+                ${renderMonths(accStart.creditorByMonth)}
             </div>
             <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;text-align:center;">
                 <div style="font-size:9px;font-weight:800;color:#2563EB;text-transform:uppercase;">Дебіторка (поч.)</div>
@@ -10719,7 +10706,7 @@ async function captureFinanceReportCard(report) {
             <div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:12px;padding:12px;text-align:center;">
                 <div style="font-size:9px;font-weight:800;color:#B45309;text-transform:uppercase;">Кредиторка (кін.)</div>
                 <div style="font-size:15px;font-weight:900;color:#B45309;">${formatMoneyUa(accEnd.creditorTotal)}</div>
-                ${renderMonths(accEnd.creditorByMonth, accEnd.creditorTotal)}
+                ${renderMonths(accEnd.creditorByMonth)}
             </div>
             <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;text-align:center;">
                 <div style="font-size:9px;font-weight:800;color:#2563EB;text-transform:uppercase;">Дебіторка (кін.)</div>
