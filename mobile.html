@@ -8200,6 +8200,32 @@ async function bosoSendRemainderPaymentSms() {
             const end = bosoDateOnly(endDate);
             return bosoGetBookingPayments(b).filter(p => { const d = bosoDateOnly(p.date); return d >= start && d <= end; });
         }
+        function bosoPeriodPaymentsSum(b, startDate, endDate) {
+            const pays = bosoPaymentsInPeriod(b, startDate, endDate);
+            if (!pays.length) {
+                const all = bosoGetBookingPayments(b);
+                if (all.length) return 0;
+                return null;
+            }
+            return pays.reduce((s, p) => s + (Math.round(Number(p.amount)) || 0), 0);
+        }
+        function bosoBookingIncomeForPeriod(b, startDate, endDate) {
+            const checkIn = parseSafeDate(b.checkIn);
+            if (!checkIn || isNaN(checkIn.getTime())) return { amount: 0, isFutureAdvance: false };
+            const periodSum = bosoPeriodPaymentsSum(b, startDate, endDate);
+            if (checkIn > endDate) {
+                if (periodSum != null) return { amount: Math.max(0, periodSum), isFutureAdvance: true };
+                const created = parseSafeDate(b.createdAt || b.created || '');
+                const createdInPeriod = created && !isNaN(created.getTime()) && created >= startDate && created <= endDate;
+                if (createdInPeriod) return { amount: Math.max(0, bosoPaidUntilDate(b, endDate)), isFutureAdvance: true };
+                return { amount: 0, isFutureAdvance: true };
+            }
+            if (checkIn < startDate) return { amount: 0, isFutureAdvance: false };
+            if (periodSum != null) return { amount: Math.max(0, periodSum), isFutureAdvance: false };
+            const paidByEnd = bosoPaidUntilDate(b, endDate);
+            const paidBefore = bosoPaidBeforeDate(b, startDate);
+            return { amount: Math.max(0, paidByEnd - paidBefore), isFutureAdvance: false };
+        }
         function bosoSumPaymentsByBucket(payments, bucket) {
             return (payments || []).filter(p => bucket === 'prepay' ? bosoIsPrepayType(p.type) : bosoIsSurchargeType(p.type))
                 .reduce((s, p) => s + (Math.round(Number(p.amount)) || 0), 0);
@@ -8596,15 +8622,17 @@ async function bosoSendRemainderPaymentSms() {
             (allBookings || []).forEach(b => {
                 if (String(b.status).toLowerCase().includes('скас')) return;
                 const bDate = parseSafeDate(b.checkIn);
+                const price = Number(b.totalPrice) || 0;
+                const inc = bosoBookingIncomeForPeriod(b, startDate, endDate);
+                if (inc.amount <= 0) return;
+                bookingIncome += inc.amount;
+                if (inc.isFutureAdvance) {
+                    incomeFromCreditor += inc.amount;
+                    return;
+                }
                 if (bDate < startDate || bDate > endDate) return;
 
-                const price = Number(b.totalPrice) || 0;
-                const paidByEnd = bosoPaidUntilDate(b, endDate);
-                const paidBefore = bosoPaidBeforeDate(b, startDate);
-                if (paidByEnd > 0) bookingIncome += paidByEnd;
-                if (paidBefore > 0) incomeFromCreditor += paidBefore;
-
-                let periodPaidSum = paidByEnd;
+                let periodPaidSum = inc.amount;
 
                 if (periodPaidSum > 0) {
                     const inD = parseSafeDate(b.checkIn);
@@ -8683,6 +8711,13 @@ async function bosoSendRemainderPaymentSms() {
                     sub: 'Додаткова послуга'
                 });
             });
+            if (incomeFromCreditor > 0) {
+                incomeLines.push({
+                    title: 'Аванси на майбутні заїзди',
+                    amount: Math.round(incomeFromCreditor),
+                    sub: 'Кредиторка періоду'
+                });
+            }
 
             if (syncFopWfpTaxTransactions(startDate, endDate)) {
                 if (typeof saveSettingsToCloud === 'function') saveSettingsToCloud();
@@ -8893,7 +8928,7 @@ async function bosoSendRemainderPaymentSms() {
             });
             let topRoomsCount = {}; 
             let totalIncome = 0, totalExpense = 0, incomeFromCreditor = 0;
-            let incomeBreakdown = { base: 0, guests: 0, pets: 0, earlyLate: 0, services: {} };
+            let incomeBreakdown = { base: 0, guests: 0, pets: 0, earlyLate: 0, services: {}, futureAdvances: 0 };
             renderDynamicServiceCards();
 
             window.bosoDetails = { sum: [], paid: [], debt: [], creditor: [], accrualDebtor: [], creditorStart: [], accrualDebtorStart: [], count: [], pets: [], guests: [], vat: [], bikes: [], earlyLate: [], other: [], fop: [], wayforpay: [], card: [], cash: [], fopWfpNet: [], cleaning: [] };
@@ -8929,9 +8964,10 @@ async function bosoSendRemainderPaymentSms() {
                     if (price > 0) window.bosoDetails.sum.push({...baseObj, amount: price});
                     if (paid > 0) window.bosoDetails.paid.push({...baseObj, amount: paid});
 
-                    if (paid > 0) totalIncome += paid;
                     const paidBefore = bosoPaidBeforeDate(b, startDate);
-                    if (paidBefore > 0) incomeFromCreditor += paidBefore;
+                    const periodIncome = bosoBookingIncomeForPeriod(b, startDate, endDate).amount;
+                    if (periodIncome > 0) totalIncome += periodIncome;
+                    const paidForBreakdown = periodIncome;
 
                     const periodPays = bosoPaymentsInPeriod(b, startDate, endDate);
                     periodPays.forEach(p => {
@@ -9057,8 +9093,8 @@ async function bosoSendRemainderPaymentSms() {
 
                     if (feeEarlyLate > 0) { currEarlyLate += feeEarlyLate; window.bosoDetails.earlyLate.push({...baseObj, amount: feeEarlyLate}); }
                     
-                    if (paid > 0) {
-                        let ratio = (price > 0) ? (paid / price) : 1;
+                    if (paidForBreakdown > 0) {
+                        let ratio = (price > 0) ? (paidForBreakdown / price) : 1;
                         incomeBreakdown.pets += (feePets * ratio);
                         incomeBreakdown.guests += (feeGuests * ratio);
                         incomeBreakdown.earlyLate += (feeEarlyLate * ratio);
@@ -9073,10 +9109,19 @@ async function bosoSendRemainderPaymentSms() {
                         });
                         const attributedNonPets = bookingServiceParts.filter(l => l.kind !== 'pets').reduce((s,l)=>s+(l.amount||0),0);
                         const otherPart = Math.max(0, Math.round((servicesPaidTotal - attributedNonPets) * ratio));
-                        incomeBreakdown.base += (paid - (feePets * ratio) - (feeGuests * ratio) - (feeEarlyLate * ratio) - servicesRatioSum - otherPart);
+                        incomeBreakdown.base += (paidForBreakdown - (feePets * ratio) - (feeGuests * ratio) - (feeEarlyLate * ratio) - servicesRatioSum - otherPart);
                     }
                 }
             });
+
+            (allBookings || []).forEach(b => {
+                if (String(b.status).toLowerCase().includes('скас')) return;
+                const inc = bosoBookingIncomeForPeriod(b, startDate, endDate);
+                if (!inc.isFutureAdvance || inc.amount <= 0) return;
+                totalIncome += inc.amount;
+                incomeFromCreditor += inc.amount;
+            });
+            if (incomeFromCreditor > 0) incomeBreakdown.futureAdvances = Math.round(incomeFromCreditor);
 
             // Транзакції
             if (syncFopWfpTaxTransactions(startDate, endDate)) {
@@ -9273,6 +9318,7 @@ async function bosoSendRemainderPaymentSms() {
                 tbodyFinance.innerHTML += renderFinRow("Додаткові гості", "", incomeBreakdown.guests, 'income', true);
                 tbodyFinance.innerHTML += renderFinRow("Тварини", "", incomeBreakdown.pets, 'income', true);
                 tbodyFinance.innerHTML += renderFinRow("Гнучкий графік", "", incomeBreakdown.earlyLate, 'income', true);
+                tbodyFinance.innerHTML += renderFinRow("Аванси на майбутні заїзди", "", incomeBreakdown.futureAdvances || 0, 'income', true);
                 Object.keys(incomeBreakdown.services || {}).forEach(sid => {
                     const amt = incomeBreakdown.services[sid] || 0;
                     if (amt <= 0) return;
@@ -9354,7 +9400,7 @@ async function bosoSendRemainderPaymentSms() {
             if (finCredNote) {
                 if (incomeFromCreditor > 0) {
                     finCredNote.style.display = '';
-                    finCredNote.innerText = 'з кредиторки: ' + Math.round(incomeFromCreditor).toLocaleString('uk-UA') + ' грн';
+                    finCredNote.innerText = 'аванси на майбутні: ' + Math.round(incomeFromCreditor).toLocaleString('uk-UA') + ' грн';
                 } else {
                     finCredNote.style.display = 'none';
                     finCredNote.innerText = '';
@@ -10785,7 +10831,7 @@ async function captureFinanceReportCard(report) {
                 <div style="font-size:11px;font-weight:800;color:#059669;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Доходи</div>
                 <div style="font-size:18px;font-weight:900;color:#047857;line-height:1.2;">${formatMoneyUa(report.totalIncome)}</div>
                 <div style="font-size:10px;color:#6B7280;font-weight:600;margin-top:6px;">заїзди періоду</div>
-                ${(Number(report.incomeFromCreditor) || 0) > 0 ? `<div style="font-size:10px;color:#B45309;font-weight:600;margin-top:4px;">з кредиторки: ${formatMoneyUa(report.incomeFromCreditor)}</div>` : ''}
+                ${(Number(report.incomeFromCreditor) || 0) > 0 ? `<div style="font-size:10px;color:#B45309;font-weight:600;margin-top:4px;">аванси на майбутні: ${formatMoneyUa(report.incomeFromCreditor)}</div>` : ''}
             </div>
             <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:14px;text-align:center;">
                 <div style="font-size:11px;font-weight:800;color:#DC2626;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Витрати</div>
