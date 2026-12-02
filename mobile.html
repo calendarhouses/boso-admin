@@ -8713,9 +8713,9 @@ async function bosoSendRemainderPaymentSms() {
             });
             if (incomeFromCreditor > 0) {
                 incomeLines.push({
-                    title: 'Аванси на майбутні заїзди',
+                    title: 'Кредиторка',
                     amount: Math.round(incomeFromCreditor),
-                    sub: 'Кредиторка періоду'
+                    sub: ''
                 });
             }
 
@@ -9318,7 +9318,7 @@ async function bosoSendRemainderPaymentSms() {
                 tbodyFinance.innerHTML += renderFinRow("Додаткові гості", "", incomeBreakdown.guests, 'income', true);
                 tbodyFinance.innerHTML += renderFinRow("Тварини", "", incomeBreakdown.pets, 'income', true);
                 tbodyFinance.innerHTML += renderFinRow("Гнучкий графік", "", incomeBreakdown.earlyLate, 'income', true);
-                tbodyFinance.innerHTML += renderFinRow("Аванси на майбутні заїзди", "", incomeBreakdown.futureAdvances || 0, 'income', true);
+                tbodyFinance.innerHTML += renderFinRow("Кредиторка", "", incomeBreakdown.futureAdvances || 0, 'income', true);
                 Object.keys(incomeBreakdown.services || {}).forEach(sid => {
                     const amt = incomeBreakdown.services[sid] || 0;
                     if (amt <= 0) return;
@@ -9400,7 +9400,7 @@ async function bosoSendRemainderPaymentSms() {
             if (finCredNote) {
                 if (incomeFromCreditor > 0) {
                     finCredNote.style.display = '';
-                    finCredNote.innerText = 'аванси на майбутні: ' + Math.round(incomeFromCreditor).toLocaleString('uk-UA') + ' грн';
+                    finCredNote.innerText = 'кредиторка: ' + Math.round(incomeFromCreditor).toLocaleString('uk-UA') + ' грн';
                 } else {
                     finCredNote.style.display = 'none';
                     finCredNote.innerText = '';
@@ -10831,7 +10831,7 @@ async function captureFinanceReportCard(report) {
                 <div style="font-size:11px;font-weight:800;color:#059669;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Доходи</div>
                 <div style="font-size:18px;font-weight:900;color:#047857;line-height:1.2;">${formatMoneyUa(report.totalIncome)}</div>
                 <div style="font-size:10px;color:#6B7280;font-weight:600;margin-top:6px;">заїзди періоду</div>
-                ${(Number(report.incomeFromCreditor) || 0) > 0 ? `<div style="font-size:10px;color:#B45309;font-weight:600;margin-top:4px;">аванси на майбутні: ${formatMoneyUa(report.incomeFromCreditor)}</div>` : ''}
+                ${(Number(report.incomeFromCreditor) || 0) > 0 ? `<div style="font-size:10px;color:#B45309;font-weight:600;margin-top:4px;">кредиторка: ${formatMoneyUa(report.incomeFromCreditor)}</div>` : ''}
             </div>
             <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:14px;text-align:center;">
                 <div style="font-size:11px;font-weight:800;color:#DC2626;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Витрати</div>
