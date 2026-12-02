@@ -11580,7 +11580,7 @@ function bosoLeave() {
                                 </div>
                                 <div style="display: flex; flex-direction: column; gap: 4px;">
                                     <strong style="font-size: 15px; color: var(--text-main);">${title}</strong>
-                                    <span style="font-size: 13px; color: #6B7280; line-height: 1.2;">${desc}${systemClick ? ' · натисніть для деталей' : ''}</span>
+                                    ${desc ? `<span style="font-size: 13px; color: #6B7280; line-height: 1.2;">${desc}</span>` : ''}
                                 </div>
                             </div>
                         </td>
@@ -11627,10 +11627,10 @@ function bosoLeave() {
                     return mainRow + editHtml;
                 }
 
-                tbodyFinance.innerHTML += renderFinRow("Оренда котеджів", "Оплачена базова вартість", incomeBreakdown.base, 'income', true);
-                tbodyFinance.innerHTML += renderFinRow("Додаткові гості", "Оплати за додаткові місця", incomeBreakdown.guests, 'income', true);
-                tbodyFinance.innerHTML += renderFinRow("Тварини", "Оплати за розміщення улюбленців", incomeBreakdown.pets, 'income', true);
-                tbodyFinance.innerHTML += renderFinRow("Гнучкий графік", "Ранні заїзди та пізні виїзди", incomeBreakdown.earlyLate, 'income', true);
+                tbodyFinance.innerHTML += renderFinRow("Оренда котеджів", "", incomeBreakdown.base, 'income', true);
+                tbodyFinance.innerHTML += renderFinRow("Додаткові гості", "", incomeBreakdown.guests, 'income', true);
+                tbodyFinance.innerHTML += renderFinRow("Тварини", "", incomeBreakdown.pets, 'income', true);
+                tbodyFinance.innerHTML += renderFinRow("Гнучкий графік", "", incomeBreakdown.earlyLate, 'income', true);
                 Object.keys(incomeBreakdown.services || {}).forEach(sid => {
                     const amt = incomeBreakdown.services[sid] || 0;
                     if (amt <= 0) return;
@@ -11638,7 +11638,7 @@ function bosoLeave() {
                     const key = serviceDetailKey(sid);
                     tbodyFinance.innerHTML += renderFinRow(
                         title,
-                        "Додаткова послуга",
+                        "",
                         amt,
                         'income',
                         true,
@@ -11649,7 +11649,7 @@ function bosoLeave() {
                 if (cleaning.total > 0) {
                     tbodyFinance.innerHTML += renderFinRow(
                         "Прибирання",
-                        `Виїзди періоду (${cleaning.count})`,
+                        "",
                         cleaning.total,
                         'expense',
                         true,
@@ -11660,7 +11660,7 @@ function bosoLeave() {
                 if (chanCleaning.total > 0) {
                     tbodyFinance.innerHTML += renderFinRow(
                         "Прибирання чану",
-                        `Замовлень: ${chanCleaning.count}`,
+                        "",
                         chanCleaning.total,
                         'expense',
                         true,
@@ -11672,11 +11672,8 @@ function bosoLeave() {
                 bosoGroupTransactionsForDisplay(filteredTrans).forEach(g => {
                     if (!g.grouped) {
                         const t = g.tx;
-                        const dateStr = parseSafeDate(t.date).toLocaleDateString('uk-UA', {day: 'numeric', month: 'long'});
-                        const descParts = [t.comment || dateStr];
-                        if (t.type === 'income') descParts.push(t.paymentMethod || 'Готівка');
                         const isAuto = !!(t.auto || String(t.id || '').indexOf('auto-') === 0);
-                        tbodyFinance.innerHTML += renderFinRow(t.category, descParts.join(' · '), t.amount, t.type, isAuto, t.id);
+                        tbodyFinance.innerHTML += renderFinRow(t.category, "", t.amount, t.type, isAuto, t.id);
                         return;
                     }
                     const detailKey = 'txGroup_' + g.type + '_' + String(g.category).replace(/[^\wа-яА-ЯіІїЇєЄґҐ]+/gi, '_');
@@ -11697,7 +11694,7 @@ function bosoLeave() {
                     const bg = g.type === 'income' ? '#ECFDF5' : '#FEF2F2';
                     tbodyFinance.innerHTML += renderFinRow(
                         g.category,
-                        g.breakdown,
+                        "",
                         g.amount,
                         g.type,
                         true,
