@@ -5664,15 +5664,7 @@ function saveInlineTransaction(type, category, idx) {
                 <div style="position:absolute;top:0;left:0;width:100%;height:6px;background:linear-gradient(90deg,#556B2F 0%,#8FBC8F 100%);"></div>
                 <div style="font-size:24px;font-weight:900;color:#111827;letter-spacing:-0.5px;">ЗВІТ ГОСТЕЙ</div>
                 <div style="font-size:14px;color:#6B7280;font-weight:600;margin-top:6px;margin-bottom:22px;">${esc(stats.periodLabel || '')}</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px;">
-                    <div style="background:#F8FAF7;border:1px solid #D1E7C0;border-radius:12px;padding:14px;text-align:center;">
-                        <div style="font-size:11px;font-weight:800;color:#556B2F;text-transform:uppercase;">Унікальні</div>
-                        <div style="font-size:22px;font-weight:900;color:#111827;margin-top:6px;">${stats.unique}</div>
-                    </div>
-                    <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:14px;text-align:center;">
-                        <div style="font-size:11px;font-weight:800;color:#B45309;text-transform:uppercase;">Повернення</div>
-                        <div style="font-size:22px;font-weight:900;color:#B45309;margin-top:6px;">${stats.returnRate}%</div>
-                    </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:18px;">
                     <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:14px;text-align:center;">
                         <div style="font-size:11px;font-weight:800;color:#059669;text-transform:uppercase;">Нові</div>
                         <div style="font-size:22px;font-weight:900;color:#047857;margin-top:6px;">${stats.newCount}</div>
@@ -5681,9 +5673,13 @@ function saveInlineTransaction(type, category, idx) {
                         <div style="font-size:11px;font-weight:800;color:#2563EB;text-transform:uppercase;">Повторні</div>
                         <div style="font-size:22px;font-weight:900;color:#1D4ED8;margin-top:6px;">${stats.returningCount}</div>
                     </div>
+                    <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:14px;text-align:center;">
+                        <div style="font-size:11px;font-weight:800;color:#B45309;text-transform:uppercase;">Повернення</div>
+                        <div style="font-size:22px;font-weight:900;color:#B45309;margin-top:6px;">${stats.returnRate}%</div>
+                    </div>
                 </div>
                 <div style="font-size:12px;color:#6B7280;font-weight:600;margin-bottom:12px;">Заїздів у періоді: <b style="color:#111827;">${stats.checkIns || 0}</b></div>
-                ${top.length ? `<div style="margin-top:8px;"><div style="font-size:12px;font-weight:800;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:8px;">Топ повторних</div>${top.join('')}</div>` : ''}
+                ${top.length ? `<div style="margin-top:8px;"><div style="font-size:12px;font-weight:800;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:8px;">Топ повторних</div>${top.join('')}</div>` : '<div style="font-size:13px;color:#9CA3AF;font-weight:600;">Повторних гостей у періоді немає</div>'}
             `;
             container.appendChild(card);
             document.body.appendChild(container);
@@ -5714,8 +5710,7 @@ function saveInlineTransaction(type, category, idx) {
                     showToast('Не вдалося згенерувати картку');
                     return;
                 }
-                const caption = `👥 <b>ЗВІТ ГОСТЕЙ</b>\n<i>${stats.periodLabel || ''}</i>\n\n` +
-                    `Унікальних: <b>${stats.unique}</b>\nНових: <b>${stats.newCount}</b>\nПовторних: <b>${stats.returningCount}</b>\nПовернення: <b>${stats.returnRate}%</b>`;
+                const caption = `👥 <b>ЗВІТ ГОСТЕЙ</b>\n<i>${stats.periodLabel || ''}</i>`;
                 const res = await BosoAuth.apiFetch(API_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
