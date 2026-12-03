@@ -53,6 +53,7 @@
     <script src="/auth.js?v=8"></script>
     <script src="/additional-services.js?v=3"></script>
     <script src="/settings-services-ui.js?v=2"></script>
+    <script src="/guest-sources.js?v=1"></script>
     <script src="/premium-select.js?v=8"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -372,6 +373,11 @@
             border-color: rgba(255, 255, 255, 0.14);
         }
 
+        .booking-block.status-facebook {
+            background: linear-gradient(135deg, #1769D1, #104797);
+            color: #FFFFFF;
+            border-color: rgba(255, 255, 255, 0.18);
+        }
         .booking-channel-icon {
             display: inline-flex;
             align-items: center;
@@ -1987,6 +1993,7 @@ input[type="number"] {
                     <div id="guestMetRate" style="font-size:22px;font-weight:900;color:#B45309;margin-top:6px;">0%</div>
                 </div>
             </div>
+            <div id="guestSourceStats"></div>
             <div id="guestFilterChips" style="display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap;">
                 <button type="button" class="guest-chip active" data-filter="all" onclick="setGuestFilter('all')" style="border:1px solid #D1D5DB;background:#111827;color:#FFF;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Усі</button>
                 <button type="button" class="guest-chip" data-filter="new" onclick="setGuestFilter('new')" style="border:1px solid #A7F3D0;background:#ECFDF5;color:#047857;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;">Нові</button>
@@ -2832,6 +2839,7 @@ input[type="number"] {
                                     <div class="custom-select-options">
                                         <div class="custom-option selected" onclick="selectOption('sourceWrapper', 'adminSource', 'Адмінка', this)">Адмінка</div>
                                         <div class="custom-option" onclick="selectOption('sourceWrapper', 'adminSource', 'Instagram', this)">Instagram</div>
+                                        <div class="custom-option" onclick="selectOption('sourceWrapper', 'adminSource', 'Facebook', this)">Facebook</div>
                                         <div class="custom-option" onclick="selectOption('sourceWrapper', 'adminSource', 'Threads', this)">Threads</div>
                                         <div class="custom-option" onclick="selectOption('sourceWrapper', 'adminSource', 'Telegram Бот', this)">Telegram Бот</div>
                                         <div class="custom-option" onclick="selectOption('sourceWrapper', 'adminSource', 'Hutshub', this)">Hutshub</div>
@@ -5589,16 +5597,19 @@ function saveInlineTransaction(type, category, idx) {
             const start = bosoDateOnly(startDate);
             const end = bosoDateOnly(endDate);
             const byPhone = {};
+            const sourceCounts = BosoGuestSources.emptyCounts();
             (bookings || []).forEach(b => {
                 if (String(b.status || '').toLowerCase().includes('скас')) return;
                 const phone = formatPhone(b.phone);
-                if (!phone) return;
+                if (!phone || !b.checkIn) return;
                 const checkIn = parseSafeDate(b.checkIn);
                 if (!checkIn || isNaN(checkIn.getTime())) return;
                 const name = String(b.name || '').replace(' (Ручна бронь)', '').trim() || 'Гість';
                 if (!byPhone[phone]) byPhone[phone] = { phone, name, visits: [], stayKeys: {} };
                 const stayKey = bosoGuestStayKey(b.checkIn, b.checkOut);
-                if (!stayKey || byPhone[phone].stayKeys[stayKey]) return;
+                if (!stayKey) return;
+                BosoGuestSources.recordBooking(byPhone[phone], b, checkIn, start, end);
+                if (byPhone[phone].stayKeys[stayKey]) return;
                 byPhone[phone].stayKeys[stayKey] = true;
                 byPhone[phone].visits.push({ checkIn, name });
                 byPhone[phone].name = name;
@@ -5617,6 +5628,7 @@ function saveInlineTransaction(type, category, idx) {
                     return d >= start && d <= end;
                 });
                 if (!periodVisits.length) return;
+                BosoGuestSources.countGuest(sourceCounts, g.firstPeriodBooking.source);
                 checkIns += periodVisits.length;
                 const allTimeMode = start.getFullYear() <= 2000;
                 const hadBefore = allTimeMode
@@ -5639,6 +5651,7 @@ function saveInlineTransaction(type, category, idx) {
             const returning = guests.filter(g => g.isReturning).sort((a, b) => b.lifetimeVisits - a.lifetimeVisits || b.periodVisits - a.periodVisits);
             const neu = guests.filter(g => g.isNew);
             return {
+                sourceCounts,
                 unique: guests.length,
                 newCount: neu.length,
                 returningCount: returning.length,
@@ -5686,6 +5699,7 @@ function saveInlineTransaction(type, category, idx) {
             window._lastGuestStats = { ...stats, periodLabel: label, period };
 
             const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+            document.getElementById('guestSourceStats').innerHTML = BosoGuestSources.render(stats.sourceCounts);
             setTxt('guestMetUnique', stats.unique);
             setTxt('guestMetNew', stats.newCount);
             setTxt('guestMetReturning', stats.returningCount);
@@ -5788,6 +5802,7 @@ function saveInlineTransaction(type, category, idx) {
                         <div style="font-size:22px;font-weight:900;color:#B45309;margin-top:6px;">${stats.returnRate}%</div>
                     </div>
                 </div>
+                ${BosoGuestSources.render(stats.sourceCounts)}
                 <div style="font-size:12px;color:#6B7280;font-weight:600;margin-bottom:12px;">Заїздів у періоді: <b style="color:#111827;">${stats.checkIns || 0}</b></div>
                 ${top.length ? `<div style="margin-top:8px;"><div style="font-size:12px;font-weight:800;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:8px;">Топ повторних</div>${top.join('')}</div>` : '<div style="font-size:13px;color:#9CA3AF;font-weight:600;">Повторних гостей у періоді немає</div>'}
             `;
@@ -6082,7 +6097,7 @@ function saveInlineTransaction(type, category, idx) {
 
                           // 🟢 РОЗУМНА ЛОГІКА СТАТУСІВ / КАНАЛІВ
 let statusClass = 'status-new';
-const srcLow = String(b.source || '').toLowerCase();
+const srcLow = String(b.source || '').trim().toLowerCase();
 const nameLow = String(b.name || '').toLowerCase();
 
 if (sClass.includes('скас')) {
@@ -6091,6 +6106,8 @@ if (sClass.includes('скас')) {
     statusClass = 'status-hutshub';
 } else if (srcLow.includes('instagram') || srcLow.includes('insta')) {
     statusClass = 'status-instagram';
+} else if (srcLow === 'facebook' || srcLow === 'fb') {
+    statusClass = 'status-facebook';
 } else if (srcLow.includes('threads') || srcLow.includes('thread')) {
     statusClass = 'status-threads';
 } else if (total > 0 && balance <= 0) {
@@ -6168,7 +6185,7 @@ if (sClass.includes('скас')) {
 
                             if (statusClass === 'status-cancelled') { finText = "Скасовано"; badgeBg = "rgba(0,0,0,0.05)"; badgeColor = "#9CA3AF"; } 
 else if (statusClass === 'status-hutshub') { finText = "Hutshub"; badgeBg = "rgba(255,255,255,0.3)"; badgeColor = "#1A332A"; }
-else if (total === 0) { finText = "Немає ціни"; badgeBg = "rgba(255,255,255,0.3)"; badgeColor = statusClass === 'status-instagram' || statusClass === 'status-threads' ? "#FFFFFF" : "#1A1A1A"; }
+else if (total === 0) { finText = "Немає ціни"; badgeBg = "rgba(255,255,255,0.3)"; badgeColor = ['status-instagram', 'status-facebook', 'status-threads'].includes(statusClass) ? "#FFFFFF" : "#1A1A1A"; }
                             else if (paid === 0) { finText = "Очікує оплату"; badgeBg = "#F59E0B"; } 
                             else if (balance <= 0) { finText = "Оплачено"; badgeBg = "#10B981"; } 
                             else {
@@ -6179,9 +6196,11 @@ else if (total === 0) { finText = "Немає ціни"; badgeBg = "rgba(255,255
                             let guestName = String(b.name).replace(' (Ручна бронь)', '');
                             const iconIg = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2c3.2 0 3.6 0 4.8.1 3.3.1 4.8 1.7 4.9 4.9.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 3.2-1.7 4.8-4.9 4.9-1.3.1-1.6.1-4.8.1s-3.6 0-4.8-.1c-3.2-.1-4.8-1.7-4.9-4.9C2.2 15.6 2.2 15.2 2.2 12s0-3.6.1-4.8c.1-3.2 1.7-4.8 4.9-4.9C8.4 2.2 8.8 2.2 12 2.2m0-2.2C8.7 0 8.3 0 7 0.1 2.7.3.3 2.7.1 7 0 8.3 0 8.7 0 12s0 3.7.1 5c.2 4.3 2.6 6.7 7 6.9 1.3.1 1.7.1 5 .1s3.7 0 5-.1c4.3-.2 6.7-2.6 6.9-7 .1-1.3.1-1.7.1-5s0-3.7-.1-5c-.2-4.3-2.6-6.7-7-6.9C15.7 0 15.3 0 12 0zm0 5.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 0 0 0-12.4zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.4-11.8a1.4 1.4 0 1 0 0 2.9 1.4 1.4 0 0 0 0-2.9z"/></svg>`;
                             const iconTh = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.263 11.097c-.03-3.486-1.92-5.586-5.111-5.586-2.13 0-3.922.963-4.863 2.499l2.062 1.438c.535-.843 1.272-1.543 2.628-1.543 1.528 0 2.318.85 2.544 2.431a15 15 0 0 0-2.236-.173c-4.125 0-6.068 1.867-6.068 4.336s1.943 3.99 4.804 3.99c3.139 0 5.013-2.115 5.781-4.735.798.361 1.348 1.204 1.348 2.47 0 3.387-3.907 5.232-7.22 5.232-4.885 0-8.077-3.207-8.077-8.424 0-6.392 4.223-10.487 9.9-10.487 3.808 0 5.69 1.671 6.97 3.914l2.108-1.475C21.44 2.078 18.331 0 13.663 0 6.227 0 1.168 5.277 1.168 12.934c0 7 4.953 11.066 10.856 11.066 4.878 0 9.809-2.846 9.809-7.716 0-2.545-1.46-4.231-3.569-5.187m-6.33 4.855c-1.077 0-2.026-.512-2.026-1.453 0-1.483 1.822-1.934 3.606-1.934.678 0 1.34.045 1.927.173-.422 1.927-1.671 3.215-3.508 3.214Z"/></svg>`;
+                            const iconFb = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 22v-9h3l.5-3H14V8c0-.9.3-1.5 1.6-1.5H18V3.2c-.8-.1-1.7-.2-2.6-.2C12.6 3 11 4.7 11 7.6V10H8v3h3v9z"/></svg>`;
                             let channelIconHtml = '';
                             if (statusClass === 'status-instagram') channelIconHtml = `<span class="booking-channel-icon" title="Instagram">${iconIg}</span>`;
                             else if (statusClass === 'status-threads') channelIconHtml = `<span class="booking-channel-icon" title="Threads">${iconTh}</span>`;
+                            else if (statusClass === 'status-facebook') channelIconHtml = `<span class="booking-channel-icon" title="Facebook">${iconFb}</span>`;
 
                             // 🚀 ЧИСТА ПЛАШКА
                             rowHtml += `
@@ -9217,7 +9236,7 @@ function isHutshubBooking(b) {
     return String((b && b.source) || '').toLowerCase().includes('hutshub');
 }
 
-var ADMIN_SELECTABLE_SOURCES = ['Адмінка', 'Instagram', 'Threads', 'Telegram Бот', 'Hutshub'];
+var ADMIN_SELECTABLE_SOURCES = ['Адмінка', 'Instagram', 'Facebook', 'Threads', 'Telegram Бот', 'Hutshub'];
 
 function setBookingSourceDefault() {
     const def = 'Адмінка';
@@ -10402,7 +10421,7 @@ function bosoLeave() {
             const created = b.createdAt || b.checkIn;
             const payments = [];
             if (prepay > 0) {
-                payments.push({ id: 'legacy-p', date: created, amount: prepay, method: b.prepayMethod || 'ФОП', type: (['Сайт','Threads','Instagram'].indexOf(String(b.source)) !== -1) ? 'online' : 'prepay', note: '' });
+                payments.push({ id: 'legacy-p', date: created, amount: prepay, method: b.prepayMethod || 'ФОП', type: (['Сайт','Threads','Instagram','Facebook'].indexOf(String(b.source)) !== -1) ? 'online' : 'prepay', note: '' });
             }
             if (surcharge > 0) {
                 payments.push({ id: 'legacy-s', date: b.checkOut, amount: surcharge, method: b.surchargeMethod || 'Готівка', type: 'surcharge', note: '' });
@@ -11869,7 +11888,7 @@ function bosoLeave() {
                 globalRoomMoney[r.name] = 0; 
                 globalRoomNights[r.name] = 0; // 🟢 ОБНУЛЯЄМО
             });
-            ['Адмінка', 'Instagram', 'Telegram Бот', 'Сайт', 'Threads', 'Hutshub'].forEach(s => sourceCounts[s] = 0);
+            ['Адмінка', 'Instagram', 'Facebook', 'Telegram Бот', 'Сайт', 'Threads', 'Hutshub'].forEach(s => sourceCounts[s] = 0);
 
             allBookings.forEach(b => {
                 if (String(b.status).toLowerCase().includes('скас')) return;
@@ -11904,6 +11923,7 @@ function bosoLeave() {
             function getSourceChartColor(sourceName) {
                 const s = String(sourceName || '').toLowerCase();
                 if (s.includes('instagram') || s.includes('insta')) return '#E1306C'; // Instagram
+                if (s === 'facebook' || s === 'fb') return '#1769D1';
                 if (s.includes('threads') || s === 'thread') return '#0A0A0A'; // Threads
                 if (s.includes('hutshub')) return '#8FA89E';
                 if (s.includes('telegram')) return '#2AABEE';
