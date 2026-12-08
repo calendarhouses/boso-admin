@@ -7891,7 +7891,7 @@ async function bosoSendRemainderPaymentSms() {
             });
             return order.map(key => {
                 const g = map[key];
-                if (g.items.length === 1) return { grouped: false, tx: g.items[0] };
+                if (g.items.length === 1 && !g.items[0].bookingRefund) return { grouped: false, tx: g.items[0] };
                 const total = g.items.reduce((s, t) => s + (Math.round(Number(t.amount) || 0)), 0);
                 const breakdown = g.items.map((t, i) => {
                     const dateStr = parseSafeDate(t.date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' });
