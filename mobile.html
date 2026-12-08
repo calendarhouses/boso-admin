@@ -51,6 +51,9 @@
     })();
     </script>
     <script src="/auth.js?v=8"></script>
+    <script src="/finance.js?v=1"></script>
+    <script src="/booking-refund.js?v=1" defer></script>
+    <link rel="stylesheet" href="/finance.css?v=1">
     <script src="/additional-services.js?v=3"></script>
     <script src="/guest-sources.js?v=1"></script>
     <script src="/premium-select.js?v=8"></script>
@@ -1681,7 +1684,6 @@
                     <div class="fin-box income" onclick="openFinanceInlineCards('income')">
                         <div class="add-btn">+</div>
                         <span>Доходи</span><h3 id="finIncome">0 грн</h3>
-                        <span id="finIncomeCreditorNote" class="fin-accrual-note" style="display:none;"></span>
                     </div>
                     <div class="fin-box expense" onclick="openFinanceInlineCards('expense')">
                         <div class="add-btn">+</div>
@@ -2146,6 +2148,7 @@
             <div class="drawer-footer">
                 <button type="submit" class="btn-primary" form="adminBookingForm" id="adminSubmitBtn">Зберегти бронь</button>
                 <button type="button" class="btn-secondary" id="adminResendTgBtn" onclick="resendBookingTelegramNotification()" style="display: none;">📨 Сповіщення в TG</button>
+                <button type="button" class="btn-secondary" id="adminRefundBtn" hidden>Повернення</button>
                 <button type="button" class="btn-outline-danger" id="adminDeleteBtn" onclick="deleteCurrentBooking()" style="display: none;">Видалити</button>
             </div>
         </div>
@@ -3735,11 +3738,11 @@
             
             // 🟢 ОПТИМІСТИЧНЕ ОНОВЛЕННЯ (МИТТЄВО)
             const rowToDelete = editingRowNumber;
+            const bookingId = bosoGetCurrentDrawerBookingId();
             // Видаляємо з пам'яті прямо зараз
             allBookings = allBookings.filter(b => b.row != rowToDelete); 
             
             closeDrawer(); 
-            showToast("Успішно видалено");
             
             // Миттєво перемальовуємо екрани
             if (document.getElementById('view-grid').style.display === 'flex') renderTimeline(true);
@@ -3753,12 +3756,15 @@
             BosoAuth.apiFetch(API_URL, { 
                 method: 'POST', 
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
-                body: JSON.stringify({ action: 'deleteBooking', row: rowToDelete }) 
-            }).then(() => {
-                silentSync(); // 🟢 ТИХЕ ОНОВЛЕННЯ!
-            }).catch((err) => {
+                body: JSON.stringify({ action: 'deleteBooking', row: rowToDelete, bookingId })
+            }).then(async response => {
+                const result = await response.json();
+                showToast(result.success ? "Успішно видалено" : "Бронювання змінилося або має оформлене повернення.");
+                await silentSync();
+            }).catch(async (err) => {
                 if (err && err.message === 'UNAUTHORIZED') return;
                 showToast("Помилка синхронізації!");
+                await silentSync();
             });
 
             btn.innerHTML = originalText; 
@@ -6522,6 +6528,7 @@ async function bosoSendRemainderPaymentSms() {
         document.getElementById('adminGuests').addEventListener('change', updatePricePreview);
 
         function openNewBookingDrawer(prefillRoom = null, prefillDateStart = null, prefillDateEnd = null) {
+            bosoSetRefundBooking(null);
             editingRowNumber = null;
             window._editingBookingId = '';
             prevFormState = { checkIn: "", checkOut: "", cottage: "", guests: 0, services: "{}", early: null, late: null };
@@ -6529,6 +6536,7 @@ async function bosoSendRemainderPaymentSms() {
             document.getElementById('adminBookingForm').reset();
             setAdminBirthdayFields('');
             document.getElementById('adminDeleteBtn').style.display = 'none';
+            document.getElementById('adminSubmitBtn').hidden = false;
             document.getElementById('adminResendTgBtn').style.display = 'none';
             document.getElementById('liveCalculatorContainer').innerHTML = '';
             if(document.getElementById('adminComment')) document.getElementById('adminComment').value = "";
@@ -6613,7 +6621,9 @@ async function bosoSendRemainderPaymentSms() {
             };
 
             document.getElementById('drawerTitle').innerHTML = `Деталі броні${birthdayBadgeLabelHtml(booking)}`;
-            document.getElementById('adminDeleteBtn').style.display = 'flex';
+            document.getElementById('adminDeleteBtn').style.display = booking.refund ? 'none' : 'flex';
+            document.getElementById('adminSubmitBtn').hidden = !!booking.refund;
+            bosoSetRefundBooking(booking);
             document.getElementById('adminResendTgBtn').style.display = 'flex';
             document.getElementById('adminName').value = String(booking.name).replace(' (Ручна бронь)', '');
             document.getElementById('adminPhone').value = booking.phone ? '+' + formatPhone(booking.phone) : '';
@@ -7871,11 +7881,12 @@ async function bosoSendRemainderPaymentSms() {
                 if (g.parts.length <= 1) {
                     return { title: g.title, amount: g.amount, sub: (g.parts[0] && g.parts[0].label) || '' };
                 }
-                const breakdown = g.parts.map((p, i) => {
+                const breakdown = g.parts.slice(0, 3).map((p, i) => {
                     const name = p.label || (`запис ${i + 1}`);
                     return `${name} — ${Math.round(p.amount).toLocaleString('uk-UA')}`;
                 }).join(', ');
-                return { title: g.title, amount: g.amount, sub: breakdown };
+                const rest = g.parts.length > 3 ? ` · ще ${g.parts.length - 3}` : '';
+                return { title: g.title, amount: g.amount, sub: breakdown + rest };
             });
         }
 
@@ -7899,7 +7910,7 @@ async function bosoSendRemainderPaymentSms() {
                 const breakdown = g.items.map((t, i) => {
                     const dateStr = parseSafeDate(t.date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' });
                     let label = String(t.comment || '').trim() || dateStr;
-                    if (g.type === 'income') {
+                    if (g.type === 'income' && !t.bookingRefund) {
                         const pay = t.paymentMethod || 'Готівка';
                         if (String(t.comment || '').trim()) label = `${label} · ${pay}`;
                         else label = pay;
@@ -8219,32 +8230,6 @@ async function bosoSendRemainderPaymentSms() {
             const start = bosoDateOnly(startDate);
             const end = bosoDateOnly(endDate);
             return bosoGetBookingPayments(b).filter(p => { const d = bosoDateOnly(p.date); return d >= start && d <= end; });
-        }
-        function bosoPeriodPaymentsSum(b, startDate, endDate) {
-            const pays = bosoPaymentsInPeriod(b, startDate, endDate);
-            if (!pays.length) {
-                const all = bosoGetBookingPayments(b);
-                if (all.length) return 0;
-                return null;
-            }
-            return pays.reduce((s, p) => s + (Math.round(Number(p.amount)) || 0), 0);
-        }
-        function bosoBookingIncomeForPeriod(b, startDate, endDate) {
-            const checkIn = parseSafeDate(b.checkIn);
-            if (!checkIn || isNaN(checkIn.getTime())) return { amount: 0, isFutureAdvance: false };
-            const periodSum = bosoPeriodPaymentsSum(b, startDate, endDate);
-            if (checkIn > endDate) {
-                if (periodSum != null) return { amount: Math.max(0, periodSum), isFutureAdvance: true };
-                const created = parseSafeDate(b.createdAt || b.created || '');
-                const createdInPeriod = created && !isNaN(created.getTime()) && created >= startDate && created <= endDate;
-                if (createdInPeriod) return { amount: Math.max(0, bosoPaidUntilDate(b, endDate)), isFutureAdvance: true };
-                return { amount: 0, isFutureAdvance: true };
-            }
-            if (checkIn < startDate) return { amount: 0, isFutureAdvance: false };
-            if (periodSum != null) return { amount: Math.max(0, periodSum), isFutureAdvance: false };
-            const paidByEnd = bosoPaidUntilDate(b, endDate);
-            const paidBefore = bosoPaidBeforeDate(b, startDate);
-            return { amount: Math.max(0, paidByEnd - paidBefore), isFutureAdvance: false };
         }
         function bosoSumPaymentsByBucket(payments, bucket) {
             return (payments || []).filter(p => bucket === 'prepay' ? bosoIsPrepayType(p.type) : bosoIsSurchargeType(p.type))
@@ -8581,7 +8566,7 @@ async function bosoSendRemainderPaymentSms() {
 
         function getReportPeriodDates() {
             const period = document.getElementById('reportPeriodVal').value;
-            const now = new Date();
+            const now = bosoKyivToday();
             let startDate, endDate;
             const fp = document.getElementById('customReportRange')?._flatpickr;
 
@@ -8615,13 +8600,10 @@ async function bosoSendRemainderPaymentSms() {
         function gatherFinanceReportForPeriod() {
             const { startDate, endDate, period, periodLabel } = getReportPeriodDates();
             const periodDisplay = formatFinanceReportPeriodDisplay(period, periodLabel, startDate, endDate);
-            const breakdown = { base: 0, guests: 0, pets: 0, earlyLate: 0, services: {} };
-            const serviceNamesMap = {};
+            const { total: bookingIncome, breakdown, serviceNames } = bosoCollectBookingIncome(allBookings, startDate, endDate);
             const payments = { cash: 0, card: 0, fop: 0, wayforpay: 0 };
             let bookingsCount = 0;
-            let bookingIncome = 0;
             let cashInflow = 0;
-            let incomeFromCreditor = 0;
 
             (allBookings || []).forEach(b => {
                 if (String(b.status).toLowerCase().includes('скас')) return;
@@ -8639,84 +8621,6 @@ async function bosoSendRemainderPaymentSms() {
                 });
             });
 
-            (allBookings || []).forEach(b => {
-                if (String(b.status).toLowerCase().includes('скас')) return;
-                const bDate = parseSafeDate(b.checkIn);
-                const price = Number(b.totalPrice) || 0;
-                const inc = bosoBookingIncomeForPeriod(b, startDate, endDate);
-                if (inc.amount <= 0) return;
-                bookingIncome += inc.amount;
-                if (inc.isFutureAdvance) {
-                    incomeFromCreditor += inc.amount;
-                    return;
-                }
-                if (bDate < startDate || bDate > endDate) return;
-
-                let periodPaidSum = inc.amount;
-
-                if (periodPaidSum > 0) {
-                    const inD = parseSafeDate(b.checkIn);
-                    const outD = parseSafeDate(b.checkOut);
-                    const nights = Math.max(1, Math.round((outD - inD) / 86400000));
-                    const room = roomsList.find(r => b.cottage && b.cottage.includes(r.short));
-                    const cap = room ? room.capacity : 2;
-                    const extraPrice = room && room.extraGuestPrice !== undefined ? room.extraGuestPrice : 2500;
-                    const extraGuests = Math.max(0, (parseInt(b.guests) || 2) - cap);
-                    let feeGuests = b.extraGuestFee !== undefined && b.extraGuestFee !== '' ? Number(b.extraGuestFee) : (extraGuests * extraPrice * nights);
-                    let feePets = 0;
-                    const bookingServiceParts = [];
-
-                    if (typeof BosoServices !== 'undefined') {
-                        const attr = BosoServices.attributeBookingServiceFees(b, customServicesList || [], nights);
-                        attr.lines.forEach(line => {
-                            if (line.onSite || line.amount <= 0) return;
-                            if (line.kind === 'pets') {
-                                feePets += Number(line.amount) || 0;
-                            } else {
-                                bookingServiceParts.push(line);
-                            }
-                        });
-                        if (!Object.keys(attr.selected || {}).length) {
-                            feePets = b.petFee !== undefined && b.petFee !== '' ? Number(b.petFee) : ((b.pets === 'Так' || b.pets === true) ? (500 + 200 * nights) : 0);
-                            let feeDayGuests = b.dayGuestFee !== undefined && b.dayGuestFee !== '' ? Number(b.dayGuestFee) : 0;
-                            let feeCrib = b.cribFee !== undefined && b.cribFee !== '' ? Number(b.cribFee) : (String(b.comment || '').includes('🛏️ Дитяче ліжечко: Так') ? 500 : 0);
-                            const daySvc = BosoServices.findServiceByNameHint(customServicesList || [], 'dayGuests');
-                            const cribSvc = BosoServices.findServiceByNameHint(customServicesList || [], 'crib');
-                            if (feeDayGuests > 0) {
-                                bookingServiceParts.push({ id: daySvc ? daySvc.id : 'dayGuests', name: daySvc ? daySvc.name : 'Денні гості', kind: 'dayGuests', amount: feeDayGuests });
-                            }
-                            if (feeCrib > 0) {
-                                bookingServiceParts.push({ id: cribSvc ? cribSvc.id : 'crib', name: cribSvc ? cribSvc.name : 'Дитяче ліжечко', kind: 'crib', amount: feeCrib });
-                            }
-                        } else if (attr.leftoverOther > 0) {
-                            bookingServiceParts.push({ id: 'other', name: 'Інший дохід', kind: 'other', amount: attr.leftoverOther });
-                        }
-                    } else {
-                        feePets = b.petFee !== undefined && b.petFee !== '' ? Number(b.petFee) : ((b.pets === 'Так' || b.pets === true) ? (500 + 200 * nights) : 0);
-                        let feeDayGuests = b.dayGuestFee !== undefined && b.dayGuestFee !== '' ? Number(b.dayGuestFee) : 0;
-                        let feeCrib = b.cribFee !== undefined && b.cribFee !== '' ? Number(b.cribFee) : 0;
-                        if (feeDayGuests > 0) bookingServiceParts.push({ id: 'dayGuests', name: 'Денні гості', kind: 'dayGuests', amount: feeDayGuests });
-                        if (feeCrib > 0) bookingServiceParts.push({ id: 'crib', name: 'Дитяче ліжечко', kind: 'crib', amount: feeCrib });
-                    }
-
-                    let feeEarlyLate = (Number(b.earlyFee) || 0) + (Number(b.lateFee) || 0);
-                    const ratio = price > 0 ? periodPaidSum / price : 1;
-                    breakdown.pets += Math.round(feePets * ratio);
-                    breakdown.guests += Math.round(feeGuests * ratio);
-                    breakdown.earlyLate += Math.round(feeEarlyLate * ratio);
-                    let servicesRatioSum = 0;
-                    bookingServiceParts.forEach(line => {
-                        const part = Math.round(line.amount * ratio);
-                        if (part <= 0) return;
-                        const sid = String(line.id);
-                        breakdown.services[sid] = (breakdown.services[sid] || 0) + part;
-                        serviceNamesMap[sid] = line.name;
-                        servicesRatioSum += part;
-                    });
-                    breakdown.base += Math.round(periodPaidSum - (feePets * ratio) - (feeGuests * ratio) - (feeEarlyLate * ratio) - servicesRatioSum);
-                }
-            });
-
             const incomeLines = [];
             if (breakdown.base > 0) incomeLines.push({ title: 'Оренда котеджів', amount: breakdown.base, sub: '' });
             if (breakdown.guests > 0) incomeLines.push({ title: 'Додаткові гості', amount: breakdown.guests, sub: '' });
@@ -8726,18 +8630,11 @@ async function bosoSendRemainderPaymentSms() {
                 const amt = Math.round(breakdown.services[sid] || 0);
                 if (amt <= 0) return;
                 incomeLines.push({
-                    title: serviceNamesMap[sid] || ('Послуга ' + sid),
+                    title: serviceNames[sid] || ('Послуга ' + sid),
                     amount: amt,
                     sub: 'Додаткова послуга'
                 });
             });
-            if (incomeFromCreditor > 0) {
-                incomeLines.push({
-                    title: 'Кредиторка',
-                    amount: Math.round(incomeFromCreditor),
-                    sub: ''
-                });
-            }
 
             if (syncFopWfpTaxTransactions(startDate, endDate)) {
                 if (typeof saveSettingsToCloud === 'function') saveSettingsToCloud();
@@ -8747,9 +8644,9 @@ async function bosoSendRemainderPaymentSms() {
             let manualIncomeTotal = 0;
             let totalExpense = 0;
 
-            (transactions || []).forEach(t => {
+            [...transactions, ...bosoBookingRefundIncome(allBookings)].forEach(t => {
                 const tDate = parseSafeDate(t.date);
-                if (tDate < startDate || tDate > endDate) return;
+                if (!(tDate >= startDate && tDate <= endDate)) return;
                 if (bosoIsAutoCleanTx(t)) return;
                 const amt = Math.round(Number(t.amount) || 0);
                 if (amt <= 0) return;
@@ -8757,11 +8654,13 @@ async function bosoSendRemainderPaymentSms() {
                 const sub = t.comment ? String(t.comment).trim() : '';
                 if (t.type === 'income') {
                     manualIncomeTotal += amt;
-                    const payMethod = t.paymentMethod || 'Готівка';
+                    const payMethod = t.bookingRefund ? '' : (t.paymentMethod || 'Готівка');
                     const subParts = [sub, payMethod].filter(Boolean);
                     incomeLines.push({ title, amount: amt, sub: subParts.join(' · ') });
-                    cashInflow += amt;
-                    bosoAddPaymentMethodBucket(payments, amt, payMethod, '');
+                    if (!t.bookingRefund) {
+                        cashInflow += amt;
+                        bosoAddPaymentMethodBucket(payments, amt, payMethod, '');
+                    }
                 } else if (t.type === 'expense') {
                     totalExpense += amt;
                     expenseLines.push({ title, amount: amt, sub });
@@ -8797,7 +8696,6 @@ async function bosoSendRemainderPaymentSms() {
                 periodEnd: endDate.toISOString(),
                 bookingsCount,
                 totalIncome: bookingIncome + manualIncomeTotal,
-                incomeFromCreditor,
                 cashInflow,
                 totalExpense,
                 profit: bookingIncome + manualIncomeTotal - totalExpense,
@@ -8854,7 +8752,9 @@ async function bosoSendRemainderPaymentSms() {
 
             try {
                 const report = gatherFinanceReportForPeriod();
-                if (!report || (report.bookingsCount === 0 && report.totalIncome === 0 && (report.cashInflow || 0) === 0 && report.totalExpense === 0)) {
+                const hasBalance = [report?.accrual?.start, report?.accrual?.end]
+                    .some(snapshot => snapshot && (snapshot.creditorTotal > 0 || snapshot.debtorTotal > 0));
+                if (!report || (!hasBalance && !report.bookingsCount && !report.totalIncome && !report.cashInflow && !report.totalExpense)) {
                     showFinanceReportResultModal('empty');
                     return;
                 }
@@ -8913,7 +8813,7 @@ async function bosoSendRemainderPaymentSms() {
         // 🚀 ГОЛОВНИЙ ПРОЦЕСОР АНАЛІТИКИ
         function calculateAnalytics() {
             const period = document.getElementById('reportPeriodVal').value;
-            const now = new Date();
+            const now = bosoKyivToday();
             let startDate, endDate;
 
             if (period === 'current') {
@@ -8947,8 +8847,10 @@ async function bosoSendRemainderPaymentSms() {
                 serviceNamesMap[String(s.id)] = s.name;
             });
             let topRoomsCount = {}; 
-            let totalIncome = 0, totalExpense = 0, incomeFromCreditor = 0;
-            let incomeBreakdown = { base: 0, guests: 0, pets: 0, earlyLate: 0, services: {}, futureAdvances: 0 };
+            const bookingIncome = bosoCollectBookingIncome(allBookings, startDate, endDate);
+            const incomeBreakdown = bookingIncome.breakdown;
+            let totalIncome = bookingIncome.total;
+            let totalExpense = 0;
             renderDynamicServiceCards();
 
             window.bosoDetails = { sum: [], paid: [], debt: [], creditor: [], accrualDebtor: [], creditorStart: [], accrualDebtorStart: [], count: [], pets: [], guests: [], vat: [], bikes: [], earlyLate: [], other: [], fop: [], wayforpay: [], card: [], cash: [], fopWfpNet: [], cleaning: [] };
@@ -8985,9 +8887,6 @@ async function bosoSendRemainderPaymentSms() {
                     if (paid > 0) window.bosoDetails.paid.push({...baseObj, amount: paid});
 
                     const paidBefore = bosoPaidBeforeDate(b, startDate);
-                    const periodIncome = bosoBookingIncomeForPeriod(b, startDate, endDate).amount;
-                    if (periodIncome > 0) totalIncome += periodIncome;
-                    const paidForBreakdown = periodIncome;
 
                     const periodPays = bosoPaymentsInPeriod(b, startDate, endDate);
                     periodPays.forEach(p => {
@@ -9018,14 +8917,11 @@ async function bosoSendRemainderPaymentSms() {
                         : Math.max(0, (parseInt(b.guests) || 2) - cap) * extraPrice * nights;
                     
                     let feePets = 0;
-                    let servicesPaidTotal = 0;
-                    const bookingServiceParts = [];
 
                     if (typeof BosoServices !== 'undefined') {
                         const attr = BosoServices.attributeBookingServiceFees(b, customServicesList, nights);
                         attr.lines.forEach(line => {
                             if (line.onSite || line.amount <= 0) return;
-                            bookingServiceParts.push(line);
                             if (line.kind === 'pets') feePets += line.amount;
                             else {
                                 const sid = String(line.id);
@@ -9036,7 +8932,6 @@ async function bosoSendRemainderPaymentSms() {
                                 }
                                 serviceTotals[sid] += line.amount;
                                 window.bosoDetails[serviceDetailKey(sid)].push({...baseObj, amount: line.amount, name: baseObj.name + " (" + line.name + ")"});
-                                servicesPaidTotal += line.amount;
                             }
                         });
                         if (!Object.keys(attr.selected || {}).length) {
@@ -9057,12 +8952,9 @@ async function bosoSendRemainderPaymentSms() {
                                 serviceNamesMap[sid] = daySvc.name;
                                 if (!window.bosoDetails[serviceDetailKey(sid)]) window.bosoDetails[serviceDetailKey(sid)] = [];
                                 window.bosoDetails[serviceDetailKey(sid)].push({...baseObj, amount: feeDayGuests});
-                                servicesPaidTotal += feeDayGuests;
-                                bookingServiceParts.push({ id: daySvc.id, name: daySvc.name, kind: 'dayGuests', amount: feeDayGuests });
                             } else if (feeDayGuests > 0) {
                                 currOther += feeDayGuests;
                                 window.bosoDetails.other.push({...baseObj, amount: feeDayGuests, name: baseObj.name + " (Денні гості)"});
-                                servicesPaidTotal += feeDayGuests;
                             }
                             if (feeCrib > 0 && cribSvc) {
                                 const sid = String(cribSvc.id);
@@ -9070,17 +8962,13 @@ async function bosoSendRemainderPaymentSms() {
                                 serviceNamesMap[sid] = cribSvc.name;
                                 if (!window.bosoDetails[serviceDetailKey(sid)]) window.bosoDetails[serviceDetailKey(sid)] = [];
                                 window.bosoDetails[serviceDetailKey(sid)].push({...baseObj, amount: feeCrib});
-                                servicesPaidTotal += feeCrib;
-                                bookingServiceParts.push({ id: cribSvc.id, name: cribSvc.name, kind: 'crib', amount: feeCrib });
                             } else if (feeCrib > 0) {
                                 currOther += feeCrib;
                                 window.bosoDetails.other.push({...baseObj, amount: feeCrib, name: baseObj.name + " (Дитяче ліжечко)"});
-                                servicesPaidTotal += feeCrib;
                             }
                         } else if (attr.leftoverOther > 0) {
                             currOther += attr.leftoverOther;
                             window.bosoDetails.other.push({...baseObj, amount: attr.leftoverOther, name: baseObj.name + " (Інші послуги)"});
-                            servicesPaidTotal += attr.leftoverOther;
                         }
                     } else {
                         feePets = (b.petFee !== undefined && b.petFee !== "" && b.petFee !== null) 
@@ -9092,8 +8980,8 @@ async function bosoSendRemainderPaymentSms() {
                         let feeCrib = (b.cribFee !== undefined && b.cribFee !== "" && b.cribFee !== null)
                             ? Number(b.cribFee)
                             : (String(b.comment || '').includes('🛏️ Дитяче ліжечко: Так') ? (typeof CRIB_FEE !== 'undefined' ? CRIB_FEE : 500) : 0);
-                        if (feeDayGuests > 0) { currOther += feeDayGuests; window.bosoDetails.other.push({...baseObj, amount: feeDayGuests, name: baseObj.name + " (Денні гості)"}); servicesPaidTotal += feeDayGuests; }
-                        if (feeCrib > 0) { currOther += feeCrib; window.bosoDetails.other.push({...baseObj, amount: feeCrib, name: baseObj.name + " (Дитяче ліжечко)"}); servicesPaidTotal += feeCrib; }
+                        if (feeDayGuests > 0) { currOther += feeDayGuests; window.bosoDetails.other.push({...baseObj, amount: feeDayGuests, name: baseObj.name + " (Денні гості)"}); }
+                        if (feeCrib > 0) { currOther += feeCrib; window.bosoDetails.other.push({...baseObj, amount: feeCrib, name: baseObj.name + " (Дитяче ліжечко)"}); }
                     }
 
                     if (feeGuests > 0) { currGuests += feeGuests; window.bosoDetails.guests.push({...baseObj, amount: feeGuests}); }
@@ -9113,54 +9001,25 @@ async function bosoSendRemainderPaymentSms() {
 
                     if (feeEarlyLate > 0) { currEarlyLate += feeEarlyLate; window.bosoDetails.earlyLate.push({...baseObj, amount: feeEarlyLate}); }
                     
-                    if (paidForBreakdown > 0) {
-                        let ratio = (price > 0) ? (paidForBreakdown / price) : 1;
-                        incomeBreakdown.pets += (feePets * ratio);
-                        incomeBreakdown.guests += (feeGuests * ratio);
-                        incomeBreakdown.earlyLate += (feeEarlyLate * ratio);
-                        let servicesRatioSum = 0;
-                        bookingServiceParts.forEach(line => {
-                            if (line.kind === 'pets') return;
-                            const part = Math.round(line.amount * ratio);
-                            const sid = String(line.id);
-                            incomeBreakdown.services[sid] = (incomeBreakdown.services[sid] || 0) + part;
-                            serviceNamesMap[sid] = line.name;
-                            servicesRatioSum += part;
-                        });
-                        const attributedNonPets = bookingServiceParts.filter(l => l.kind !== 'pets').reduce((s,l)=>s+(l.amount||0),0);
-                        const otherPart = Math.max(0, Math.round((servicesPaidTotal - attributedNonPets) * ratio));
-                        incomeBreakdown.base += (paidForBreakdown - (feePets * ratio) - (feeGuests * ratio) - (feeEarlyLate * ratio) - servicesRatioSum - otherPart);
-                    }
                 }
             });
-
-            (allBookings || []).forEach(b => {
-                if (String(b.status).toLowerCase().includes('скас')) return;
-                const inc = bosoBookingIncomeForPeriod(b, startDate, endDate);
-                if (!inc.isFutureAdvance || inc.amount <= 0) return;
-                totalIncome += inc.amount;
-                incomeFromCreditor += inc.amount;
-            });
-            if (incomeFromCreditor > 0) incomeBreakdown.futureAdvances = Math.round(incomeFromCreditor);
 
             // Транзакції
             if (syncFopWfpTaxTransactions(startDate, endDate)) {
                 if (typeof saveSettingsToCloud === 'function') saveSettingsToCloud();
             }
-            let filteredTrans = (typeof transactions !== 'undefined' ? transactions : []).filter(t => {
+            const filteredTrans = [...transactions, ...bosoBookingRefundIncome(allBookings)].filter(t => {
                 if (bosoIsAutoCleanTx(t)) return false;
-                let tDateStr = t.date;
-                if (tDateStr.includes('.')) tDateStr = tDateStr.split('.').reverse().join('-');
-                const tDate = new Date(tDateStr);
-                return tDate >= startDate && tDate <= endDate;
-            }).sort((a, b) => new Date(b.date) - new Date(a.date));
+                const date = parseSafeDate(t.date);
+                return date >= startDate && date <= endDate && Math.round(Number(t.amount)) > 0;
+            }).map(t => ({ ...t, amount: Math.round(Number(t.amount)) }))
+                .sort((a, b) => parseSafeDate(b.date) - parseSafeDate(a.date));
 
             filteredTrans.forEach(t => {
-                let tDateStr = t.date;
-                if (tDateStr.includes('.')) tDateStr = tDateStr.split('.').reverse().join('-');
-                const tDate = new Date(tDateStr);
+                const tDate = parseSafeDate(t.date);
                 if (t.type === 'income') {
                     totalIncome += t.amount;
+                    if (t.bookingRefund) return;
                     let tObj = { name: t.comment || "Додано вручну", phone: "", date: tDate.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' }), row: null, amount: t.amount, isTrans: true, id: t.id, rawDate: tDate.getTime() };
                     const manualBase = { name: t.comment || t.category || 'Додано вручну', phone: '', date: tDate.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' }), row: null, isTrans: true, rawDate: tDate.getTime() };
                     const manualAmt = Math.round(Number(t.amount) || 0);
@@ -9242,7 +9101,7 @@ async function bosoSendRemainderPaymentSms() {
             if(document.getElementById('aiSummaryText')) {
                 let bestRoom = "не визначено"; let maxR = 0;
                 for (let r in topRoomsCount) { if (topRoomsCount[r] > maxR) { maxR = topRoomsCount[r]; bestRoom = r; } }
-                let text = currSum === 0 ? "Даних ще немає. Час запускати рекламу!" : `Загальний дохід: <b>${currSum.toLocaleString('uk-UA')} ₴</b>. Хіт продажів — <b>${bestRoom}</b>.`;
+                let text = currSum === 0 ? "Даних ще немає. Час запускати рекламу!" : `Вартість бронювань: <b>${currSum.toLocaleString('uk-UA')} ₴</b>. Хіт продажів — <b>${bestRoom}</b>.`;
                 document.getElementById('aiSummaryText').innerHTML = text;
             }
 
@@ -9299,6 +9158,7 @@ async function bosoSendRemainderPaymentSms() {
                             </div>
                             <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
                                 <div class="fin-mob-amt" style="color: ${color}; font-size:15px;">${isInc?'+':'-'}${Math.round(amount).toLocaleString('uk-UA')} ₴</div>
+                                ${bosoFinanceShareMeter(amount, isInc ? totalIncome : totalExpense, isInc)}
                                 ${badge}
                             </div>
                         </div>
@@ -9338,12 +9198,12 @@ async function bosoSendRemainderPaymentSms() {
                 tbodyFinance.innerHTML += renderFinRow("Додаткові гості", "", incomeBreakdown.guests, 'income', true);
                 tbodyFinance.innerHTML += renderFinRow("Тварини", "", incomeBreakdown.pets, 'income', true);
                 tbodyFinance.innerHTML += renderFinRow("Гнучкий графік", "", incomeBreakdown.earlyLate, 'income', true);
-                tbodyFinance.innerHTML += renderFinRow("Кредиторка", "", incomeBreakdown.futureAdvances || 0, 'income', true);
                 Object.keys(incomeBreakdown.services || {}).forEach(sid => {
                     const amt = incomeBreakdown.services[sid] || 0;
                     if (amt <= 0) return;
-                    const title = serviceNamesMap[sid] || ('Послуга ' + sid);
-                    const key = serviceDetailKey(sid);
+                    const title = bookingIncome.serviceNames[sid] || ('Послуга ' + sid);
+                    const key = 'finance_' + serviceDetailKey(sid);
+                    window.bosoDetails[key] = bookingIncome.serviceItems[sid] || [];
                     tbodyFinance.innerHTML += renderFinRow(
                         title, "", amt, 'income', true, null,
                         `toggleFinGroupPanel('${key}')`, 'group-' + key
@@ -9369,7 +9229,7 @@ async function bosoSendRemainderPaymentSms() {
                     if (!g.grouped) {
                         const t = g.tx;
                         const isAuto = !!(t.auto || String(t.id || '').indexOf('auto-') === 0);
-                        tbodyFinance.innerHTML += renderFinRow(t.category, "", t.amount, t.type, isAuto, t.id);
+                        tbodyFinance.innerHTML += renderFinRow(t.category || (t.type === 'income' ? 'Дохід' : 'Витрата'), '', t.amount, t.type, isAuto, t.id);
                         return;
                     }
                     const detailKey = 'txGroup_' + g.type + '_' + String(g.category).replace(/[^\wа-яА-ЯіІїЇєЄґҐ]+/gi, '_');
@@ -9415,16 +9275,6 @@ async function bosoSendRemainderPaymentSms() {
                 animateValue('finProfit', 0, Math.round(profit), 800);
                 
                 finProfEl.style.color = profit >= 0 ? 'var(--text-main)' : '#DC2626';
-            }
-            const finCredNote = document.getElementById('finIncomeCreditorNote');
-            if (finCredNote) {
-                if (incomeFromCreditor > 0) {
-                    finCredNote.style.display = '';
-                    finCredNote.innerText = 'кредиторка: ' + Math.round(incomeFromCreditor).toLocaleString('uk-UA') + ' грн';
-                } else {
-                    finCredNote.style.display = 'none';
-                    finCredNote.innerText = '';
-                }
             }
             renderCharts(startDate, endDate);
         }
@@ -10821,7 +10671,7 @@ async function captureFinanceReportCard(report) {
                 <div style="font-size:15px;font-weight:700;color:#111827;line-height:1.3;">${esc(l.title)}</div>
                 ${hasSub ? `<div style="font-size:12px;color:#9CA3AF;margin-top:3px;font-weight:500;">${esc(l.sub)}</div>` : ''}
             </div>
-            <div style="font-size:15px;font-weight:900;color:${amountColor};white-space:nowrap;">${formatMoneyUa(l.amount)}</div>
+            <div style="font-size:15px;font-weight:900;color:${amountColor};white-space:nowrap;">${formatMoneyUa(l.amount)} <span style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:${iconBg};font-size:11px;">${bosoFormatFinanceShare(bosoFinanceShare(l.amount, isIncome ? report.totalIncome : report.totalExpense))}</span></div>
         </div>`;
     };
 
@@ -10871,7 +10721,6 @@ async function captureFinanceReportCard(report) {
             <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:16px 12px;text-align:center;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;">
                 <div style="font-size:11px;font-weight:800;color:#059669;text-transform:uppercase;letter-spacing:0.5px;">Доходи</div>
                 <div style="font-size:18px;font-weight:900;color:#047857;line-height:1.2;">${formatMoneyUa(report.totalIncome)}</div>
-                ${(Number(report.incomeFromCreditor) || 0) > 0 ? `<div style="font-size:10px;color:#B45309;font-weight:600;">кредиторка: ${formatMoneyUa(report.incomeFromCreditor)}</div>` : ''}
             </div>
             <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:16px 12px;text-align:center;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;">
                 <div style="font-size:11px;font-weight:800;color:#DC2626;text-transform:uppercase;letter-spacing:0.5px;">Витрати</div>

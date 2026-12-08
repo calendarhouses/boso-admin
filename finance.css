@@ -1,0 +1,174 @@
+.fin-share {
+    --share-accent: #047857;
+    --share-bg: #ecfdf5;
+    display: inline-flex;
+    min-width: 102px;
+    gap: 8px;
+    align-items: center;
+    margin-top: 5px;
+}
+
+td .fin-share {
+    display: flex;
+    width: 108px;
+}
+
+.fin-share-expense {
+    --share-accent: #b91c1c;
+    --share-bg: #fef2f2;
+}
+
+.fin-share-track {
+    flex: 1;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--share-bg);
+}
+
+.fin-share-track span {
+    display: block;
+    height: 100%;
+    background: var(--share-accent);
+    border-radius: inherit;
+}
+
+.fin-share-value {
+    padding: 3px 7px;
+    border-radius: 7px;
+    background: var(--share-bg);
+    color: var(--share-accent);
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+#adminRefundBtn[hidden],
+#adminSubmitBtn[hidden] {
+    display: none;
+}
+
+.booking-refund-dialog {
+    box-sizing: border-box;
+    width: min(450px, calc(100% - 32px));
+    max-height: 90dvh;
+    margin: auto;
+    padding: 0;
+    border: 1px solid #e5e7eb;
+    border-radius: 24px;
+    background: #fff;
+    color: #111827;
+    box-shadow: 0 24px 60px rgba(17, 24, 39, 0.24);
+}
+
+.booking-refund-dialog::backdrop {
+    background: rgba(17, 24, 39, 0.56);
+}
+
+.booking-refund-form {
+    padding: 26px;
+}
+
+.booking-refund-form h2 {
+    margin: 0 0 20px;
+    font-size: 21px;
+    font-weight: 800;
+}
+
+.booking-refund-form label {
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.booking-refund-percent {
+    position: relative;
+    margin-top: 7px;
+}
+
+.booking-refund-percent input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 12px 38px 12px 14px;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-size: 18px;
+}
+
+.booking-refund-percent span {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    color: #6b7280;
+    pointer-events: none;
+}
+
+.booking-refund-breakdown {
+    display: grid;
+    gap: 10px;
+    margin: 18px 0;
+    padding: 14px;
+    border-radius: 14px;
+    background: #f6f8f3;
+    font-size: 14px;
+}
+
+.booking-refund-breakdown div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.booking-refund-breakdown dd {
+    margin: 0;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+
+.booking-refund-total {
+    border-top: 1px solid #dfe5d8;
+    padding-top: 10px;
+    color: #36522e;
+    font-weight: 800;
+}
+
+.booking-refund-info,
+.booking-refund-message {
+    margin: 12px 0;
+    font-size: 13px;
+    color: #4b5563;
+}
+
+.booking-refund-message {
+    color: #9a3412;
+}
+
+.booking-refund-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 18px;
+}
+
+.booking-refund-actions [hidden] {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    .booking-refund-dialog {
+        position: fixed;
+        inset: auto 0 0;
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        border-radius: 24px 24px 0 0;
+    }
+
+    .booking-refund-form {
+        padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
+    }
+}
