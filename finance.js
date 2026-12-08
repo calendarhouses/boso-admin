@@ -103,7 +103,7 @@ function bosoCollectBookingIncome(bookings, startDate, endDate) {
 }
 
 function bosoBookingRefundIncome(bookings) {
-    return bookings.filter(b => /скас/i.test(b.status || '') && b.refund && b.refund.retainedAmount > 0)
+    return bookings.filter(b => /скас/i.test(b.status || '') && b.refund && !b.refund.incomeExcludedAt && b.refund.retainedAmount > 0)
         .map(b => ({
             id: 'refund-' + b.id,
             category: BOSO_CANCELLATION_FEE_CATEGORY,
@@ -112,7 +112,8 @@ function bosoBookingRefundIncome(bookings) {
             amount: b.refund.retainedAmount,
             comment: 'Бронювання ' + b.id + ' · ' + b.refund.retainedPercent.toLocaleString('uk-UA') + '%',
             auto: true,
-            bookingRefund: true
+            bookingRefund: true,
+            bookingId: String(b.id)
         }));
 }
 
@@ -131,4 +132,31 @@ function bosoFinanceShareMeter(amount, total, isIncome) {
         <span class="fin-share-track" aria-hidden="true"><span style="width:${Math.min(100, share)}%"></span></span>
         <span class="fin-share-value">${bosoFormatFinanceShare(share)}</span>
     </div>`;
+}
+
+// Групуємо платежі один раз для всіх повних місяців вибраного періоду.
+function bosoTaxPaymentsByMonth(monthKeys) {
+    const months = new Map(monthKeys.map(key => [key, { fop: 0, wayforpay: 0 }]));
+    function add(rawDate, method, note, amount) {
+        const value = Math.round(Number(amount) || 0);
+        if (value <= 0) return;
+        const date = parseSafeDate(rawDate);
+        if (!date || isNaN(date.getTime())) return;
+        const key = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+        const totals = months.get(key);
+        if (!totals) return;
+        const normalized = bosoNormalizePaymentMethod(method, note);
+        if (normalized === 'WayForPay') totals.wayforpay += value;
+        else if (normalized === 'ФОП') totals.fop += value;
+    }
+    (allBookings || []).forEach(booking => {
+        if (/скас/i.test(booking.status || '')) return;
+        bosoGetBookingPayments(booking).forEach(p => add(p.date, p.method, p.note, p.amount));
+    });
+    (transactions || []).forEach(t => {
+        if (t.type === 'income' && !String(t.id || '').startsWith('auto-')) {
+            add(t.date, t.paymentMethod || 'Готівка', '', t.amount);
+        }
+    });
+    return months;
 }

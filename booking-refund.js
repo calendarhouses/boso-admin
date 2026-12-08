@@ -1,5 +1,6 @@
 let bosoRefundBooking = null;
 let bosoRefundQuote = null;
+let bosoRefundEditTarget = null;
 
 const bosoRefundDialog = document.createElement('dialog');
 bosoRefundDialog.id = 'bookingRefundDialog';
@@ -28,7 +29,9 @@ bosoRefundDialog.innerHTML = `
 document.body.appendChild(bosoRefundDialog);
 
 const bosoRefundForm = bosoRefundDialog.querySelector('form');
+const bosoRefundTitle = document.getElementById('bookingRefundTitle');
 const bosoRefundButton = document.getElementById('adminRefundBtn');
+const bosoRefundButtonLabel = bosoRefundButton.querySelector('span');
 const bosoRefundPercent = document.getElementById('bookingRefundPercent');
 const bosoRefundConfirm = bosoRefundDialog.querySelector('[data-refund-confirm]');
 const bosoRefundClose = bosoRefundDialog.querySelector('[data-refund-close]');
@@ -40,7 +43,7 @@ function bosoSetRefundBooking(booking) {
     bosoRefundBooking = booking;
     const available = booking && booking.id && !/скас/i.test(booking.status || '');
     bosoRefundButton.hidden = !(available || (booking && booking.refund));
-    bosoRefundButton.textContent = booking && booking.refund && /скас/i.test(booking.status || '') ? 'Деталі повернення' : 'Повернення';
+    bosoRefundButtonLabel.textContent = booking && booking.refund && /скас/i.test(booking.status || '') ? 'Деталі повернення' : 'Повернення';
 }
 
 function bosoShowRefundMessage(message) {
@@ -77,6 +80,72 @@ function bosoSetRefundQuote(result) {
     bosoUpdateRefundAmounts();
 }
 
+function bosoOpenCompletedRefund(booking) {
+    const refund = booking.refund;
+    bosoRefundEditTarget = refund.incomeExcludedAt ? null : { bookingId: booking.id, revision: refund.revision || 0 };
+    bosoRefundTitle.textContent = bosoRefundEditTarget ? 'Редагувати відсоток утримання' : 'Деталі повернення';
+    bosoRefundConfirm.textContent = 'Зберегти зміни';
+    bosoShowRefundMessage('');
+    if (!bosoRefundDialog.open) bosoRefundDialog.showModal();
+
+    if (bosoRefundEditTarget) {
+        bosoSetRefundQuote({ paidAmount: refund.paidAmount });
+        bosoRefundPercent.value = refund.retainedPercent;
+        bosoRefundInfo.textContent = 'Зміна оновить суму доходу від відміни та суму до повернення.';
+        bosoUpdateRefundAmounts();
+        bosoRefundPercent.focus();
+    } else {
+        bosoSetRefundQuote({ refund, completed: true });
+        bosoRefundInfo.textContent = 'Дохід видалено зі звітів. Тут збережено розрахунок повернення.';
+    }
+}
+
+function bosoRenderRefundIncomeActions(bookingId) {
+    const id = encodeURIComponent(bookingId);
+    return `<div class="fin-group-item-actions">
+        <button type="button" class="btn-secondary" data-refund-action="edit" data-booking-id="${id}">Редагувати</button>
+        <button type="button" class="btn-outline-danger" data-refund-action="delete" data-booking-id="${id}">Видалити</button>
+    </div>`;
+}
+
+function bosoApplyRefundResult(bookingId, refund) {
+    const booking = allBookings.find(b => String(b.id) === String(bookingId));
+    if (booking) booking.refund = refund;
+    if (bosoRefundBooking && String(bosoRefundBooking.id) === String(bookingId)) bosoRefundBooking.refund = refund;
+    if (document.getElementById('view-reports').style.display !== 'none') calculateAnalytics();
+}
+
+document.getElementById('financeTableBody').addEventListener('click', event => {
+    const button = event.target.closest('[data-refund-action]');
+    if (!button || button.disabled) return;
+    const bookingId = decodeURIComponent(button.dataset.bookingId);
+    const booking = allBookings.find(b => String(b.id) === bookingId);
+    if (!booking?.refund || booking.refund.incomeExcludedAt) return;
+    if (button.dataset.refundAction === 'edit') {
+        bosoOpenCompletedRefund(booking);
+        return;
+    }
+
+    const expectedRevision = booking.refund.revision || 0;
+    openCustomConfirm(
+        'Видалити дохід від відміни?',
+        'Сума зникне зі звітів. Розрахунок повернення залишиться в деталях скасованої броні.',
+        async () => {
+            closeCustomConfirm();
+            button.disabled = true;
+            try {
+                const result = await bosoSendRefundRequest('deleteBookingRefundIncome', bookingId, { expectedRevision });
+                if (result.refund) bosoApplyRefundResult(bookingId, result.refund);
+                showToast(result.success ? 'Дохід видалено зі звітів.' : 'Запис не видалено. Оновіть дані й повторіть дію.');
+            } catch {
+                showToast('Відповідь сервера не отримано. Повторіть видалення.');
+            } finally {
+                button.disabled = false;
+            }
+        }
+    );
+});
+
 async function bosoSendRefundRequest(action, bookingId, details = {}) {
     const response = await BosoAuth.apiFetch(API_URL, {
         method: 'POST',
@@ -89,6 +158,13 @@ async function bosoSendRefundRequest(action, bookingId, details = {}) {
 bosoRefundButton.addEventListener('click', async () => {
     const booking = bosoRefundBooking;
     if (!booking || bosoRefundDialog.open) return;
+    if (booking.refund && /скас/i.test(booking.status || '')) {
+        bosoOpenCompletedRefund(booking);
+        return;
+    }
+    bosoRefundEditTarget = null;
+    bosoRefundTitle.textContent = 'Повернення за бронювання';
+    bosoRefundConfirm.textContent = 'Підтвердити повернення';
     bosoRefundForm.reset();
     bosoRefundDialog.showModal();
     bosoRefundPercent.disabled = true;
@@ -96,11 +172,6 @@ bosoRefundButton.addEventListener('click', async () => {
     bosoRefundQuote = null;
     bosoUpdateRefundAmounts();
     bosoShowRefundMessage('');
-    if (booking.refund && /скас/i.test(booking.status || '')) {
-        bosoSetRefundQuote({ refund: booking.refund, completed: true });
-        return;
-    }
-
     bosoRefundInfo.textContent = 'Підтвердження скасує бронювання. Переказ гостю потрібно зробити окремо.';
     bosoShowRefundMessage('Уточнюємо суму оплати…');
     // Ідентифікуємо відкриття діалогу, щоб запізніла відповідь не підмінила інше бронювання.
@@ -125,19 +196,34 @@ bosoRefundDialog.addEventListener('cancel', event => {
 });
 bosoRefundForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!bosoRefundBooking || bosoRefundConfirm.disabled || bosoRefundConfirm.hidden) return;
+    const editTarget = bosoRefundEditTarget;
+    const bookingId = editTarget ? editTarget.bookingId : bosoRefundBooking?.id;
+    if (!bookingId || bosoRefundConfirm.disabled || bosoRefundConfirm.hidden) return;
 
-    const bookingId = bosoRefundBooking.id;
     const retainedPercent = bosoRefundPercent.valueAsNumber;
     bosoRefundClose.disabled = true;
     bosoRefundConfirm.disabled = true;
     bosoRefundPercent.disabled = true;
-    bosoShowRefundMessage('Оформлюємо повернення…');
+    bosoShowRefundMessage(editTarget ? 'Зберігаємо зміни…' : 'Оформлюємо повернення…');
     try {
-        const result = await bosoSendRefundRequest('confirmBookingRefund', bookingId, {
-            retainedPercent,
-            expectedPaidAmount: bosoRefundQuote.paidAmount
-        });
+        const result = await bosoSendRefundRequest(
+            editTarget ? 'editBookingRefund' : 'confirmBookingRefund',
+            bookingId,
+            editTarget
+                ? { retainedPercent, expectedRevision: editTarget.revision }
+                : { retainedPercent, expectedPaidAmount: bosoRefundQuote.paidAmount }
+        );
+        if (editTarget) {
+            if (result.refund) bosoApplyRefundResult(bookingId, result.refund);
+            if (!result.success) {
+                if (result.refund) bosoOpenCompletedRefund({ id: bookingId, refund: result.refund });
+                bosoShowRefundMessage(result.message || 'Не вдалося зберегти зміни.');
+                return;
+            }
+            bosoRefundDialog.close();
+            showToast('Відсоток утримання оновлено.');
+            return;
+        }
         if (!result.success) {
             if (result.paidAmount || result.refund) bosoSetRefundQuote(result);
             bosoShowRefundMessage(result.message || 'Не вдалося оформити повернення.');
@@ -153,7 +239,7 @@ bosoRefundForm.addEventListener('submit', async event => {
         bosoShowRefundMessage('Відповідь сервера не отримано. Повторіть підтвердження.');
     } finally {
         bosoRefundClose.disabled = false;
-        bosoRefundPercent.disabled = !!bosoRefundQuote.refund;
+        bosoRefundPercent.disabled = !!bosoRefundQuote?.refund;
         bosoUpdateRefundAmounts();
     }
 });

@@ -172,3 +172,57 @@ td .fin-share {
         padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
     }
 }
+
+.booking-header-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    margin-left: 12px;
+}
+
+.booking-telegram-button {
+    display: inline-flex;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid #cfe4ee;
+    border-radius: 12px;
+    background: #edf7fb;
+    color: #086084;
+    cursor: pointer;
+    transition: background 150ms ease, border-color 150ms ease;
+}
+
+.booking-telegram-button:hover {
+    background: #e1f2f9;
+    border-color: #aacfe0;
+}
+
+.booking-telegram-button:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+#bookingDrawer .booking-footer-button {
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+#bookingDrawer .booking-footer-button svg {
+    flex: 0 0 auto;
+}
+
+#bookingDrawer .booking-delete-button {
+    border-color: #b91c1c;
+    background: #b91c1c;
+    color: #fff;
+}
+
+#bookingDrawer .booking-delete-button:hover {
+    border-color: #991b1b;
+    background: #991b1b;
+}

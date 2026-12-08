@@ -51,9 +51,9 @@
     })();
     </script>
     <script src="/auth.js?v=8"></script>
-    <script src="/finance.js?v=1"></script>
-    <script src="/booking-refund.js?v=1" defer></script>
-    <link rel="stylesheet" href="/finance.css?v=1">
+    <script src="/finance.js?v=3"></script>
+    <script src="/booking-refund.js?v=3" defer></script>
+    <link rel="stylesheet" href="/finance.css?v=2">
     <script src="/additional-services.js?v=3"></script>
     <script src="/settings-services-ui.js?v=2"></script>
     <script src="/guest-sources.js?v=1"></script>
@@ -2815,7 +2815,10 @@ input[type="number"] {
         <div class="drawer">
             <div class="drawer-header">
                 <h2 id="drawerTitle">Деталі бронювання</h2>
-                <button class="close-btn" onclick="closeDrawer()">✕</button>
+                <div class="booking-header-actions">
+                    <button type="button" id="adminResendTgBtn" class="booking-telegram-button" onclick="resendBookingTelegramNotification()" title="Надіслати сповіщення в Telegram" aria-label="Надіслати сповіщення в Telegram" style="display: none;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11.5 20 4.8c.6-.25 1.2.27 1.05.94l-2.84 13.4c-.15.71-.77.94-1.36.55l-4.47-3.33-2.15 2.07c-.25.26-.5.41-.82.41l.32-4.54 8.02-7.25-9.88 6.07-4.2-1.31c-.75-.24-.79-.79-.17-1.11Z"/></svg></button>
+                    <button class="close-btn" onclick="closeDrawer()" aria-label="Закрити деталі бронювання">✕</button>
+                </div>
             </div>
             <div class="drawer-body">
                 <div class="status-toggle">
@@ -2973,19 +2976,13 @@ input[type="number"] {
             </div>
             <div class="drawer-footer" style="justify-content: space-between;">
                 <div style="display: flex; gap: 10px; align-items: center;">
-                <button type="button" class="btn-secondary" id="adminRefundBtn" hidden>Повернення</button>
-                <button type="button" class="btn-outline-danger" id="adminDeleteBtn" onclick="deleteCurrentBooking()" style="display: none; padding: 10px 16px;">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                    Видалити
-                </button>
-                <button type="button" class="btn-secondary" id="adminResendTgBtn" onclick="resendBookingTelegramNotification()" style="display: none; padding: 10px 16px;">
-                    📨 Сповіщення в TG
-                </button>
+                <button type="button" class="btn-outline-danger booking-footer-button" id="adminRefundBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7H4v4m0-4 4.2 4.2M5.4 11a7.5 7.5 0 1 1 1.7 6.1"/></svg><span>Повернення</span></button>
+                <button type="button" class="btn-outline-danger booking-footer-button booking-delete-button" id="adminDeleteBtn" onclick="deleteCurrentBooking()" style="display: none;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16m-10 4v5m4-5v5M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Видалити</span></button>
                 </div>
                 
                 <div style="display: flex; gap: 12px; margin-left: auto;">
                     <button type="button" class="btn-secondary" onclick="closeDrawer()">Закрити</button>
-                    <button type="submit" class="btn-primary" form="adminBookingForm" id="adminSubmitBtn">Зберегти бронь</button>
+                    <button type="submit" class="btn-primary booking-footer-button" form="adminBookingForm" id="adminSubmitBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg><span>Зберегти бронь</span></button>
                 </div>
             </div>
         </div>
@@ -5165,7 +5162,7 @@ function saveInlineTransaction(type, category, idx) {
             closeCustomConfirm(); 
             const btn = document.getElementById('adminDeleteBtn'); 
             const originalText = btn.innerHTML; 
-            btn.innerHTML = "Видал..."; 
+            btn.querySelector('span').textContent = 'Видалення…';
             btn.disabled = true;
             
             // 🟢 ОПТИМІСТИЧНЕ ОНОВЛЕННЯ (МИТТЄВО)
@@ -5815,7 +5812,7 @@ function saveInlineTransaction(type, category, idx) {
             container.appendChild(card);
             document.body.appendChild(container);
             try {
-                const canvas = await html2canvas(container, { width: 800, height: container.offsetHeight, windowWidth: 800, scale: 2, backgroundColor: null, useCORS: true });
+                const canvas = await html2canvas(container, { ignoreElements: el => el.id === 'admin-app', width: 800, height: container.offsetHeight, windowWidth: 800, scale: 2, backgroundColor: null, useCORS: true });
                 document.body.removeChild(container);
                 return canvas.toDataURL('image/jpeg', 0.88);
             } catch (err) {
@@ -8874,10 +8871,9 @@ document.getElementById('adminGuests').addEventListener('change', updatePricePre
             }
 
             const btn = document.getElementById('adminResendTgBtn');
-            const originalHtml = btn ? btn.innerHTML : '';
             if (btn) {
                 btn.disabled = true;
-                btn.innerHTML = 'Генеруємо...';
+                btn.setAttribute('aria-busy', 'true');
             }
 
             try {
@@ -8913,7 +8909,7 @@ document.getElementById('adminGuests').addEventListener('change', updatePricePre
             } finally {
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerHTML = originalHtml;
+                    btn.removeAttribute('aria-busy');
                 }
             }
         }
@@ -8929,8 +8925,9 @@ document.getElementById('adminGuests').addEventListener('change', updatePricePre
                 return;
             }
             window.__adminBookingSaving = true;
-            const originalText = btn.innerText; 
-            btn.innerText = "Збереження..."; 
+            const label = btn.querySelector('span');
+            const originalText = label.textContent;
+            label.textContent = "Збереження...";
             btn.disabled = true;
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             
@@ -9037,31 +9034,6 @@ document.getElementById('adminGuests').addEventListener('change', updatePricePre
                 } catch (e) {
                     console.error("Помилка генерації картки оплати:", e);
                 }
-            } else if (typeof capturePremiumCard === 'function' && typeof captureCleaningCard === 'function') {
-                try {
-                    const [base64Admin, base64Cleaning] = await Promise.all([
-                        capturePremiumCard(bookingData),
-                        captureCleaningCard(bookingData)
-                    ]);
-                    if (base64Admin) payloadForServer.screenshot = base64Admin;
-                    if (base64Cleaning) payloadForServer.screenshotCleaning = base64Cleaning;
-                } catch (e) {
-                    console.error("Помилка генерації карток:", e);
-                }
-            }
-            // ==========================================
-
-            // Скріншоти для нової броні шлемо ПІСЛЯ успішного save —
-            // інакше важкий base64 + Telegram може таймаутити весь запит.
-            const notifyScreenshots = {
-                screenshot: payloadForServer.screenshot || null,
-                screenshotCleaning: payloadForServer.screenshotCleaning || null,
-                screenshotPayment: payloadForServer.screenshotPayment || null
-            };
-            if (!isEdit) {
-                delete payloadForServer.screenshot;
-                delete payloadForServer.screenshotCleaning;
-                delete payloadForServer.screenshotPayment;
             }
 
             const normBookingDate = (v) => {
@@ -9089,8 +9061,17 @@ document.getElementById('adminGuests').addEventListener('change', updatePricePre
                 !String(b.row || '').startsWith('temp_')
             );
 
-            const sendTelegramCards = (orderId) => {
+            const sendTelegramCards = async (orderId) => {
                 if (!orderId) return;
+                let screenshots = [];
+                try {
+                    screenshots = await Promise.all([
+                        capturePremiumCard(bookingData),
+                        captureCleaningCard(bookingData)
+                    ]);
+                } catch (error) {
+                    console.error("Помилка генерації карток:", error);
+                }
                 const notifyPayload = {
                     action: 'sendSuccessScreenshot',
                     orderId: orderId,
@@ -9106,9 +9087,9 @@ document.getElementById('adminGuests').addEventListener('change', updatePricePre
                     source: bookingData.source,
                     comment: bookingData.comment,
                     cribFee: bookingData.cribFee,
-                    screenshot: notifyScreenshots.screenshot,
-                    screenshotCleaning: notifyScreenshots.screenshotCleaning,
-                    screenshotPayment: notifyScreenshots.screenshotPayment
+                    screenshot: screenshots[0] || null,
+                    screenshotCleaning: screenshots[1] || null,
+                    screenshotPayment: null
                 };
                 BosoAuth.apiFetch(API_URL, {
                     method: 'POST',
@@ -9226,7 +9207,7 @@ document.getElementById('adminGuests').addEventListener('change', updatePricePre
                 alert("❌ Не вдалося зберегти бронь. Перевірте інтернет і спробуйте ще раз — дані у формі збережено.");
             } finally {
                 window.__adminBookingSaving = false;
-                btn.innerText = originalText; 
+                label.textContent = originalText;
                 btn.disabled = false;
             }
         });
@@ -10090,7 +10071,7 @@ function bosoLeave() {
             });
             return order.map(key => {
                 const g = map[key];
-                if (g.items.length === 1) {
+                if (g.items.length === 1 && !g.items[0].bookingRefund) {
                     return { grouped: false, tx: g.items[0] };
                 }
                 const total = g.items.reduce((s, t) => s + (Math.round(Number(t.amount) || 0)), 0);
@@ -10223,37 +10204,11 @@ function bosoLeave() {
                 cur.setMonth(cur.getMonth() + 1);
             }
 
-            const sumMonth = (ym) => {
-                const y = Number(ym.slice(0, 4));
-                const m = Number(ym.slice(5, 7));
-                const mStart = new Date(y, m - 1, 1);
-                const mEnd = new Date(y, m, 0, 23, 59, 59, 999);
-                let fop = 0, wayforpay = 0;
-                const add = (dateVal, method, note, amt) => {
-                    if (amt <= 0) return;
-                    const d = parseSafeDate(dateVal);
-                    if (!d || isNaN(d.getTime()) || d < mStart || d > mEnd) return;
-                    const pm = bosoNormalizePaymentMethod(method, note);
-                    if (pm === 'WayForPay') wayforpay += amt;
-                    else if (pm === 'ФОП') fop += amt;
-                };
-                (allBookings || []).forEach(b => {
-                    if (String(b.status || '').toLowerCase().includes('скас')) return;
-                    bosoPaymentsInPeriod(b, mStart, mEnd).forEach(p => {
-                        add(p.date, p.method, p.note, Math.round(Number(p.amount) || 0));
-                    });
-                });
-                (transactions || []).forEach(t => {
-                    if (t.type !== 'income') return;
-                    if (String(t.id || '').indexOf('auto-') === 0) return;
-                    add(t.date, t.paymentMethod || 'Готівка', '', Math.round(Number(t.amount) || 0));
-                });
-                return { fop, wayforpay };
-            };
+            const monthlyPayments = bosoTaxPaymentsByMonth(monthKeys);
 
             let changed = false;
             monthKeys.forEach(ym => {
-                const sums = sumMonth(ym);
+                const sums = monthlyPayments.get(ym);
                 const net = bosoCalcFopWfpNet(sums.fop, sums.wayforpay);
                 const tax = bosoCalcFopWfpTax(net);
                 const id = 'auto-tax-' + ym;
@@ -10997,8 +10952,8 @@ function bosoLeave() {
                 totalExpense,
                 profit: totalIncome - totalExpense,
                 payments,
-                incomeLines: bosoGroupReportLinesByTitle(incomeLines),
-                expenseLines: bosoGroupReportLinesByTitle(expenseLines),
+                incomeLines: bosoGroupReportLinesByTitle(incomeLines).sort((a, b) => b.amount - a.amount),
+                expenseLines: bosoGroupReportLinesByTitle(expenseLines).sort((a, b) => b.amount - a.amount),
                 accrual,
                 cleaning,
                 chanCleaning
@@ -11576,10 +11531,15 @@ function bosoLeave() {
                     return mainRow + editHtml;
                 }
 
-                tbodyFinance.innerHTML += renderFinRow("Оренда котеджів", "", incomeBreakdown.base, 'income', true);
-                tbodyFinance.innerHTML += renderFinRow("Додаткові гості", "", incomeBreakdown.guests, 'income', true);
-                tbodyFinance.innerHTML += renderFinRow("Тварини", "", incomeBreakdown.pets, 'income', true);
-                tbodyFinance.innerHTML += renderFinRow("Гнучкий графік", "", incomeBreakdown.earlyLate, 'income', true);
+                const financeEntries = [];
+                const addFinanceEntry = (type, amount, html) => {
+                    if (html) financeEntries.push({ type, amount, html });
+                };
+
+                addFinanceEntry('income', incomeBreakdown.base, renderFinRow("Оренда котеджів", "", incomeBreakdown.base, 'income', true));
+                addFinanceEntry('income', incomeBreakdown.guests, renderFinRow("Додаткові гості", "", incomeBreakdown.guests, 'income', true));
+                addFinanceEntry('income', incomeBreakdown.pets, renderFinRow("Тварини", "", incomeBreakdown.pets, 'income', true));
+                addFinanceEntry('income', incomeBreakdown.earlyLate, renderFinRow("Гнучкий графік", "", incomeBreakdown.earlyLate, 'income', true));
                 Object.keys(incomeBreakdown.services || {}).forEach(sid => {
                     const amt = incomeBreakdown.services[sid] || 0;
                     if (amt <= 0) return;
@@ -11587,32 +11547,29 @@ function bosoLeave() {
                     const key = 'finance_' + serviceDetailKey(sid);
                     window.bosoDetails[key] = bookingIncome.serviceItems[sid] || [];
                     const rowId = 'group-' + key;
-                    tbodyFinance.innerHTML += renderFinRow(
+                    addFinanceEntry('income', amt, renderFinRow(
                         title, "", amt, 'income', true, null,
                         `toggleFinGroupPanel('${key}')`, rowId
-                    );
-                    tbodyFinance.innerHTML += renderFinExpandPanel(key, window.bosoDetails[key] || [], '#0369A1', false);
+                    ) + renderFinExpandPanel(key, window.bosoDetails[key] || [], '#0369A1', false));
                 });
                 if (cleaning.total > 0) {
-                    tbodyFinance.innerHTML += renderFinRow(
+                    addFinanceEntry('expense', cleaning.total, renderFinRow(
                         "Прибирання", "", cleaning.total, 'expense', true, null,
                         "toggleFinGroupPanel('cleaning')", 'group-cleaning'
-                    );
-                    tbodyFinance.innerHTML += renderFinExpandPanel('cleaning', window.bosoDetails.cleaning || [], '#DC2626', false);
+                    ) + renderFinExpandPanel('cleaning', window.bosoDetails.cleaning || [], '#DC2626', false));
                 }
                 if (chanCleaning.total > 0) {
-                    tbodyFinance.innerHTML += renderFinRow(
+                    addFinanceEntry('expense', chanCleaning.total, renderFinRow(
                         "Прибирання чану", "", chanCleaning.total, 'expense', true, null,
                         "toggleFinGroupPanel('chanCleaning')", 'group-chanCleaning'
-                    );
-                    tbodyFinance.innerHTML += renderFinExpandPanel('chanCleaning', window.bosoDetails.chanCleaning || [], '#DC2626', false);
+                    ) + renderFinExpandPanel('chanCleaning', window.bosoDetails.chanCleaning || [], '#DC2626', false));
                 }
 
                 bosoGroupTransactionsForDisplay(filteredTrans).forEach(g => {
                     if (!g.grouped) {
                         const t = g.tx;
                         const isAuto = !!(t.auto || String(t.id || '').indexOf('auto-') === 0);
-                        tbodyFinance.innerHTML += renderFinRow(t.category || (t.type === 'income' ? 'Дохід' : 'Витрата'), '', t.amount, t.type, isAuto, t.id);
+                        addFinanceEntry(t.type, t.amount, renderFinRow(t.category || (t.type === 'income' ? 'Дохід' : 'Витрата'), '', t.amount, t.type, isAuto, t.id));
                         return;
                     }
                     const detailKey = 'txGroup_' + g.type + '_' + String(g.category).replace(/[^\wа-яА-ЯіІїЇєЄґҐ]+/gi, '_');
@@ -11628,6 +11585,7 @@ function bosoLeave() {
                             isTrans: !isAuto,
                             isAuto,
                             id: t.id,
+                            refundBookingId: t.bookingId,
                             rawDate: parseSafeDate(t.date).getTime(),
                             type: t.type,
                             paymentMethod: t.paymentMethod || 'Готівка',
@@ -11638,12 +11596,16 @@ function bosoLeave() {
                     window.bosoDetails[detailKey] = items;
                     const color = g.type === 'income' ? '#059669' : '#DC2626';
                     const rowId = 'group-' + detailKey;
-                    tbodyFinance.innerHTML += renderFinRow(
+                    addFinanceEntry(g.type, g.amount, renderFinRow(
                         g.category, "", g.amount, g.type, true, null,
                         `toggleFinGroupPanel('${detailKey}')`, rowId
-                    );
-                    tbodyFinance.innerHTML += renderFinExpandPanel(detailKey, items, color, true);
+                    ) + renderFinExpandPanel(detailKey, items, color, true));
                 });
+
+                tbodyFinance.innerHTML = financeEntries.sort((a, b) => {
+                    const groupOrder = Number(b.type === 'income') - Number(a.type === 'income');
+                    return groupOrder || b.amount - a.amount;
+                }).map(entry => entry.html).join('');
 
                 if (totalIncome === 0 && filteredTrans.length === 0 && cleaning.total === 0 && chanCleaning.total === 0) {
                     tbodyFinance.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #9CA3AF; padding: 40px;">Немає фінансових операцій за цей період</td></tr>';
@@ -11877,7 +11839,9 @@ function renderFinExpandPanel(key, items, color, allowEdit) {
         const canOpenBooking = !canEdit && item.row != null;
         const idJs = JSON.stringify(String(item.id));
         let actions = '';
-        if (canEdit) {
+        if (allowEdit && item.refundBookingId) {
+            actions = bosoRenderRefundIncomeActions(item.refundBookingId);
+        } else if (canEdit) {
             actions = `<div class="fin-group-item-actions">
                 <button type="button" class="btn-secondary" onclick='event.stopPropagation(); toggleFinGroupItemEdit(${idJs})'>Редагувати</button>
                 <button type="button" class="btn-outline-danger" onclick='event.stopPropagation(); deleteGenericItem("transaction", ${idJs})'>Видалити</button>
@@ -12381,7 +12345,8 @@ async function capturePremiumCard(b) {
     document.body.appendChild(container);
     
     try {
-        const canvas = await html2canvas(container, { 
+        const canvas = await html2canvas(container, {
+            ignoreElements: el => el.id === 'admin-app',
             width: 800, 
             height: container.offsetHeight, 
             windowWidth: 800, 
@@ -12608,6 +12573,7 @@ async function captureFinanceReportCard(report) {
     try {
         const scale = (typeof window !== 'undefined' && window.innerWidth < 768) ? 1.5 : 2;
         const canvas = await html2canvas(container, {
+            ignoreElements: el => el.id === 'admin-app',
             width: 800,
             height: container.offsetHeight,
             windowWidth: 800,
@@ -12754,6 +12720,7 @@ async function capturePaymentCard(b, paymentInfo) {
 
     try {
         const canvas = await html2canvas(container, {
+            ignoreElements: el => el.id === 'admin-app',
             width: 800,
             height: container.offsetHeight,
             windowWidth: 800,
@@ -12924,7 +12891,7 @@ async function captureCleaningCard(b) {
     document.body.appendChild(container);
     
     try {
-        const canvas = await html2canvas(container, { width: 800, height: container.offsetHeight, windowWidth: 800, scale: 2, backgroundColor: null, useCORS: true });
+        const canvas = await html2canvas(container, { ignoreElements: el => el.id === 'admin-app', width: 800, height: container.offsetHeight, windowWidth: 800, scale: 2, backgroundColor: null, useCORS: true });
         document.body.removeChild(container);
         return canvas.toDataURL("image/jpeg", 0.9);
     } catch (err) {
