@@ -55,6 +55,7 @@
     <script src="/booking-refund.js?v=3" defer></script>
     <link rel="stylesheet" href="/finance.css?v=2">
     <script src="/additional-services.js?v=3"></script>
+    <script src="/holiday-package.js?v=1"></script>
     <script src="/guest-sources.js?v=1"></script>
     <script src="/premium-select.js?v=8"></script>
     <script src="/settings-services-ui.js?v=2"></script>
@@ -5593,6 +5594,31 @@ if (sClass.includes('скас')) {
             if (dayEl)  dayEl.value  = legacy.dayGuests;
         }
 
+        let adminHolidayThermal = 'none';
+        let adminHolidayMatched = false;
+        function holidayServiceKind(service) {
+            const label = String(service.kind || '') + ' ' + String(service.name || '');
+            if (/sauna|саун|баня/i.test(label)) return 'sauna';
+            if (/chan|чан/i.test(label)) return 'chan';
+            return '';
+        }
+        function adminHolidayQuote() {
+            if (editingRowNumber != null || !window.BosoHolidayPackage) return null;
+            const quote = BosoHolidayPackage.quote({
+                roomName: document.getElementById('adminCottage')?.value || '',
+                checkIn: document.getElementById('adminCheckIn')?.value || '',
+                checkOut: document.getElementById('adminCheckOut')?.value || '',
+                chanSelected: adminHolidayThermal === 'chan',
+                saunaSelected: adminHolidayThermal === 'sauna'
+            });
+            return quote?.matched ? quote : null;
+        }
+        function setAdminHolidayThermal(value) {
+            if (!adminHolidayQuote() || !['none', 'chan', 'sauna'].includes(value)) return;
+            adminHolidayThermal = value;
+            updatePricePreview();
+        }
+
         function setAdminServiceQty(serviceId, qty) {
             const id = String(serviceId);
             const n  = Math.max(0, Number(qty) || 0);
@@ -5637,7 +5663,7 @@ if (sClass.includes('скас')) {
             if (!mount || typeof BosoServices === 'undefined') return;
             const roomName = document.getElementById('adminCottage') ? document.getElementById('adminCottage').value : '';
             const room = roomsList.find(r => r.name === roomName) || null;
-            const list = BosoServices.listServicesForRoom(customServicesList, room);
+            const list = BosoServices.listServicesForRoom(customServicesList, room).filter(service => !adminHolidayQuote() || !holidayServiceKind(service));
             if (!list.length) { mount.innerHTML = ''; return; }
             mount.innerHTML = list.map(service => {
                 const qty     = BosoServices.getServiceQty(selectedServices, service.id);
@@ -5704,6 +5730,7 @@ if (sClass.includes('скас')) {
         }
 
         function resetAdminSelectedServices() {
+            adminHolidayThermal = 'none';
             selectedServices = {};
             confirmedServices = {};
             serviceDays = {};
@@ -5772,6 +5799,7 @@ if (sClass.includes('скас')) {
         }
 
         function recalculateFromFinalTotal(refreshBalance = true) {
+        if (adminHolidayQuote()) return;
     const total = document.getElementById('adminTotalPrice');
     const override = document.getElementById('manualTotalEdited');
     if (!total || !override) return;
@@ -5841,6 +5869,7 @@ function recalculateFromManual(isDiscountEdited = false) {
 }
 
         function openQuickEdit(fieldId, title, defaultCalculatedVal) {
+            if (adminHolidayQuote() && ['manualBasePrice', 'manualDiscount'].includes(fieldId)) return;
             document.getElementById('qeFieldId').value = fieldId;
             document.getElementById('qeTitle').innerText = 'Редагування: ' + title;
             document.getElementById('qeDefaultVal').value = defaultCalculatedVal;
@@ -6019,8 +6048,15 @@ function recalculateFromManual(isDiscountEdited = false) {
         ? BosoServices.listServicesForRoom(customServicesList, room) : [];
     const _serviceLines = (typeof BosoServices !== 'undefined')
         ? BosoServices.buildServiceLines(_roomServices, selectedServices, _serviceOpts) : [];
+    let holidayPackage = adminHolidayQuote();
+    if (adminHolidayMatched !== Boolean(holidayPackage)) {
+        adminHolidayMatched = Boolean(holidayPackage);
+        if (!adminHolidayMatched) adminHolidayThermal = 'none';
+        renderAdminCustomServices();
+    }
     let petFee = 0, dayGuestsFee = 0, cribFee = 0, chanFee = 0;
     _serviceLines.forEach(function(line) {
+        if (holidayPackage?.valid && holidayServiceKind(line)) return;
         if (line.onSite) return;
         if (line.kind === 'pets') petFee += line.fee;
         else if (line.kind === 'crib') cribFee += line.fee;
@@ -6180,6 +6216,24 @@ function recalculateFromManual(isDiscountEdited = false) {
         isDiscEdited = true;
     }
 
+    if (holidayPackage?.valid) {
+        basePriceTotal = holidayPackage.packageTotal;
+        discountAmount = 0;
+        discountPercent = 0;
+        isDiscEdited = false;
+        totalPrice = basePriceTotal + extraGuestFee + petFee + dayGuestsFee + cribFee + earlyFee + lateFee;
+    }
+    if (holidayPackage && !holidayPackage.valid && submitBtn) submitBtn.disabled = true;
+    const holidayNote = holidayPackage ? `
+        <div class="form-group" style="margin-bottom:12px">
+            <label for="adminHolidayThermal">Новорічний пакет</label>
+            <select id="adminHolidayThermal" onchange="setAdminHolidayThermal(this.value)">
+                <option value="none" ${adminHolidayThermal==='none'?'selected':''}>Без чану та сауни · 38 000 грн</option>
+                <option value="chan" ${adminHolidayThermal==='chan'?'selected':''}>Із чаном · 40 000 грн</option>
+                <option value="sauna" ${adminHolidayThermal==='sauna'?'selected':''}>Із сауною · 40 000 грн</option>
+            </select>
+        </div>` : '';
+
     const discountLabelPct = isDiscEdited
         ? 'ручна'
         : `${Math.round(discountPercent * 100)}%`;
@@ -6193,7 +6247,7 @@ function recalculateFromManual(isDiscountEdited = false) {
         const iconShield = `<svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: #9CA3AF;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>`;
             
             cont.innerHTML = `
-        ${restrWarningHtml}
+        ${restrWarningHtml}${holidayNote}
         <div class="form-section" style="background:#FDFCFB; border-color: var(--accent); padding: 16px; margin-top: 20px;">
             <span class="form-section-title" style="color:var(--accent);">Розшифровка (${nights} ${getNightWord(nights)})</span>
             <div style="font-size: 13px; color: #4B5563; margin-bottom: 16px;">
@@ -6297,7 +6351,7 @@ function recalculateFromManual(isDiscountEdited = false) {
             <div style="border-top: 2px solid var(--accent); padding-top: 15px;">
                 <div class="form-group" style="margin-bottom: 16px;">
                     <label style="color: var(--accent); font-weight: 700; font-size: 14px; margin-bottom: 8px;">До сплати (Загальна вартість):</label>
-                    <input type="number" inputmode="numeric" pattern="[0-9]*" id="adminTotalPrice" value="${totalPrice}" style="font-weight:800; font-size: 18px; border-color: var(--accent); background: #F8FAF7; color: #111827; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--accent); outline: none;">
+                    <input type="number" inputmode="numeric" pattern="[0-9]*" id="adminTotalPrice" value="${totalPrice}" ${holidayPackage ? 'readonly' : ''} style="font-weight:800; font-size: 18px; border-color: var(--accent); background: #F8FAF7; color: #111827; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--accent); outline: none;">
                 </div>
                 
                 <div class="payment-block">
@@ -6910,7 +6964,7 @@ async function bosoSendRemainderPaymentSms() {
             if (typeof BosoServices !== 'undefined') {
                 rawComment = BosoServices.stripServiceTokensFromComment(rawComment);
                 rawComment = BosoServices.stripLegacyServiceFlagsFromComment(rawComment);
-                sysComment.push(...BosoServices.buildServiceCommentTokens(selectedServices, customServicesList, confirmedServices, serviceDays));
+                sysComment.push(...BosoServices.buildServiceCommentTokens(selectedServices, adminHolidayQuote() ? customServicesList.filter(service => !holidayServiceKind(service)) : customServicesList, confirmedServices, serviceDays));
             }
             if (document.getElementById('adminUBD').value === 'Так') sysComment.push(`🇺🇦 УБД: Так`);
             if (selectedEarlyTime) sysComment.push(`🕒 Ранній заїзд: з ${selectedEarlyTime}`);
@@ -6925,7 +6979,9 @@ async function bosoSendRemainderPaymentSms() {
 
             const birthdayPayload = readAdminBirthdayPayload();
             if (document.getElementById('manualTotalEdited')?.value === "true") recalculateFromFinalTotal(false);
-            const bookingData = { 
+            const holidayForSave = adminHolidayQuote();
+            const bookingData = {
+                ...(holidayForSave ? { holidayThermal: adminHolidayThermal } : {}),
                 checkIn: document.getElementById('adminCheckIn').value, 
                 checkOut: document.getElementById('adminCheckOut').value, 
                 cottage: document.getElementById('adminCottage').value, 
