@@ -6,7 +6,9 @@ var BosoHolidayPackage = (function () {
   function quote(options) {
     var o = options || {};
     var room = typeof o.roomName === 'string' ? o.roomName.trim().replace(/\s+/g, ' ') : '';
-    if (!/^Family № ?[234](?: \(сімейний котедж\))?$/i.test(room) || o.checkIn !== '2026-12-31' || o.checkOut !== '2027-01-02') {
+    var approvedStay = (o.checkIn === '2026-12-30' && o.checkOut === '2027-01-01') ||
+      (o.checkIn === '2026-12-31' && o.checkOut === '2027-01-02');
+    if (!/^Family № ?[234](?: \(сімейний котедж\))?$/i.test(room) || !approvedStay) {
       return { matched: false };
     }
     var chan = o.chanSelected === true;
