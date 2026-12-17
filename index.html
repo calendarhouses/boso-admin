@@ -7850,6 +7850,10 @@ if (guests > maxCap) {
     let manCrib = getVal('manualCrib');
     let manEarly = getVal('manualEarly');
     let manLate = getVal('manualLate');
+    const currentTotal = document.getElementById('adminTotalPrice');
+    let manualTotal = !isInitialLoad && document.getElementById('manualTotalEdited')?.value === "true"
+        && currentTotal?.value !== '' && Number.isFinite(Number(currentTotal?.value))
+        ? Math.max(0, Number(currentTotal.value)) : null;
     let manDisc = getVal('manualDiscount');
     let isDiscEdited = document.getElementById('manualDiscountEdited')?.value === "true";
 
@@ -7875,6 +7879,7 @@ if (guests > maxCap) {
         } else {
             // Якщо змінили дати - скидаємо прапорець ручної знижки, бо ціна змінилась кардинально
             isDiscEdited = false;
+            manualTotal = null;
         }
     }
     prevFormState = { ...currState }; // Запам'ятовуємо стан для наступного кліку
@@ -7970,7 +7975,14 @@ if (guests > maxCap) {
         }
     }
 
-    const discountLabelPct = (isDiscEdited && discountAmount > 0 && discountPercent === 0)
+    if (manualTotal !== null) {
+        const subtotal = totalPrice + discountAmount;
+        totalPrice = manualTotal;
+        discountAmount = Math.max(0, subtotal - totalPrice);
+        isDiscEdited = true;
+    }
+
+    const discountLabelPct = isDiscEdited
         ? 'ручна'
         : `${Math.round(discountPercent * 100)}%`;
 
@@ -8059,7 +8071,7 @@ if (guests > maxCap) {
                 ${isVat === "Так" && chanFee <= 0 ? `<div style="display:flex; justify-content:space-between; margin-bottom:10px; padding-top:8px; border-top:1px solid #F3F4F6;"><span style="display:flex; align-items:center; gap:8px; color:var(--text-main); font-weight:500;">${iconVat} Чан:</span><span style="font-weight:700; color:var(--text-main);">Оплата на місці</span></div>` : ''}
                 
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; padding-top:12px; border-top:1px dashed #E5E7EB; color:var(--danger);">
-                    <span style="display:flex; align-items:center; gap:8px; font-weight:500; color: #DC2626;">${iconShield} Знижка (${discountLabelPct}):</span>
+                    <span style="display:flex; align-items:center; gap:8px; font-weight:500; color: #DC2626;">${iconShield} Знижка (<span id="adminDiscountKind">${discountLabelPct}</span>):</span>
                     <div class="price-edit-wrapper danger" onclick="document.getElementById('manualDiscount').focus()">
                         <span style="font-weight:800;">-</span>
                         <span contenteditable="true" class="editable-number" id="manualDiscount" oninput="recalculateFromManual(true)" onkeypress="return event.charCode >= 48 && event.charCode <= 57">${discountAmount}</span>
@@ -8075,6 +8087,7 @@ if (guests > maxCap) {
                 <input type="hidden" id="hiddenEarlyFee" value="${earlyFee}">
                 <input type="hidden" id="hiddenLateFee" value="${lateFee}">
                 <input type="hidden" id="hiddenDiscountPercent" value="${discountPercent}">
+                <input type="hidden" id="manualTotalEdited" value="${manualTotal !== null}">
                 <input type="hidden" id="manualDiscountEdited" value="${isDiscEdited}">
             </div>
 
@@ -8154,7 +8167,7 @@ if (guests > maxCap) {
         </div>
     `;
 
-    document.getElementById('adminTotalPrice').addEventListener('input', calculateBalanceLive);
+    document.getElementById('adminTotalPrice').addEventListener('input', recalculateFromFinalTotal);
     document.getElementById('adminPrepayAmount').addEventListener('input', function() {
         window._bookingPaymentsManuallyEdited = true;
         calculateBalanceLive();
@@ -8367,7 +8380,33 @@ async function bosoSendRemainderPaymentSms() {
 }
 
 // --- ФУНКЦІЯ ПЕРЕРАХУНКУ ПРИ РУЧНІЙ ЗМІНІ ЦІН В РОЗШИФРОВЦІ ---
+function recalculateFromFinalTotal(refreshBalance = true) {
+    const total = document.getElementById('adminTotalPrice');
+    const override = document.getElementById('manualTotalEdited');
+    if (!total || !override) return;
+    if (total.value !== '' && Number.isFinite(Number(total.value)) && Number(total.value) >= 0) {
+        const subtotal = ['manualBasePrice','manualExtraGuest','manualPet','manualDayGuest','manualCrib','manualEarly','manualLate']
+            .reduce((sum, id) => {
+                const el = document.getElementById(id);
+                return sum + (Number(String(el?.tagName === 'INPUT' ? el.value : el?.innerText ?? '').replace(/\s/g, '')) || 0);
+            }, 0);
+        const discount = Math.max(0, subtotal - Number(total.value));
+        const el = document.getElementById('manualDiscount');
+        if (el?.tagName === 'INPUT') el.value = discount;
+        else if (el) el.innerText = discount;
+        override.value = "true";
+        const flag = document.getElementById('manualDiscountEdited');
+        if (flag) flag.value = "true";
+        const kind = document.getElementById('adminDiscountKind');
+        if (kind) kind.textContent = 'ручна';
+    }
+    if (refreshBalance !== false) calculateBalanceLive();
+}
+
 function recalculateFromManual(isDiscountEdited = false) {
+    const override = document.getElementById('manualTotalEdited');
+    if (isDiscountEdited && override) override.value = "false";
+    if (override?.value === "true") return recalculateFromFinalTotal();
     // 🟢 РОЗУМНА ФУНКЦІЯ: Читає цифри і з інпутів (value), і зі спанів (innerText)
     const getVal = (id) => {
         const el = document.getElementById(id);
@@ -8964,6 +9003,7 @@ document.getElementById('adminGuests').addEventListener('change', updatePricePre
 
             // 🟢 ТЕПЕР ЗБИРАЄМО ДАНІ ЧЕРЕЗ getVal()
             const birthdayPayload = readAdminBirthdayPayload();
+            if (document.getElementById('manualTotalEdited')?.value === "true") recalculateFromFinalTotal(false);
             const bookingData = { 
                 checkIn: document.getElementById('adminCheckIn').value, 
                 checkOut: document.getElementById('adminCheckOut').value, 
@@ -12194,11 +12234,16 @@ async function capturePremiumCard(b) {
     }
 
     // 🟢 Вираховуємо базову вартість, якщо вона раптом не передалася
-    let discAmt = Number(b.discountAmount) || 0;
+    let discAmt = 0;
+    let positiveAdjustment = 0;
     let basePrice = Number(b.basePrice);
     const feeSum = (Number(b.extraGuestFee) || 0) + (Number(b.petFee) || 0) + (Number(b.dayGuestFee) || 0) + (cribFeeAmt || 0) + (Number(b.earlyFee) || 0) + (Number(b.lateFee) || 0);
     if (!Number.isFinite(basePrice) || (basePrice <= 0 && total > 0)) {
-        basePrice = Math.max(0, total + discAmt - feeSum);
+        basePrice = Math.max(0, total - feeSum);
+    } else if (b.totalPrice !== '' && b.totalPrice != null && Number.isFinite(Number(b.totalPrice)) && total >= 0) {
+        const delta = Math.round(basePrice + feeSum - total);
+        discAmt = Math.max(0, delta);
+        positiveAdjustment = Math.max(0, -delta);
     }
 
     // Очищаємо коментар — лише текст гостя
@@ -12234,9 +12279,29 @@ async function capturePremiumCard(b) {
     if (b.petFee > 0) {
         extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconPaw} Тварини:</span> <span style="${valStyle}">+${b.petFee} ₴</span></div>`;
     }
-    if (b.dayGuestFee > 0) {
-        let label = dayGuestsCount > 0 ? `Денні гості (${dayGuestsCount}):` : `Денні гості:`;
-        extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconUsers} ${label}</span> <span style="${valStyle}">+${b.dayGuestFee} ₴</span></div>`;
+    if (Number(b.dayGuestFee) > 0) {
+        let remaining = Math.round(Number(b.dayGuestFee));
+        const svc = typeof BosoServices !== 'undefined' && typeof customServicesList !== 'undefined'
+            ? BosoServices.attributeBookingServiceFees(b, customServicesList,
+                Math.max(1, Math.round((Date.parse(b.checkOut) - Date.parse(b.checkIn)) / 86400000)))
+            : { lines: [] };
+        const addService = (label, amount) => {
+            if (amount <= 0) return;
+            const safeLabel = String(label).replace(/[&<>"']/g, ch => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[ch]);
+        extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconUsers} ${safeLabel}</span> <span style="${valStyle}">+${amount} ₴</span></div>`;
+        };
+        for (const line of svc.lines) {
+            if (line.onSite || line.kind === 'pets' || line.kind === 'crib') continue;
+            const amount = Math.min(remaining, Math.max(0, Number(line.amount) || 0));
+            addService(line.name || 'Додаткові послуги', amount);
+            remaining -= amount;
+        }
+        if (remaining > 0) {
+            addService(!svc.lines.length && dayGuestsCount > 0
+                ? 'Денні гості (' + dayGuestsCount + ')' : 'Додаткові послуги', remaining);
+        }
     }
     if (cribFeeAmt > 0) {
         extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">🛏️ Дитяче ліжечко:</span> <span style="${valStyle}">+${cribFeeAmt} ₴</span></div>`;
@@ -12255,8 +12320,11 @@ async function capturePremiumCard(b) {
     if (hasUBD) {
         extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconShield} УБД:</span> <span style="${valStyle}; color: #556B2F;">Так</span></div>`;
     }
-    if (b.discountAmount > 0) {
-        extraHtml += `<div style="${rowStyle}; margin-top: 16px; padding-top: 12px; border-top: 1px dashed #E5E7EB; color: #DC2626;"><span style="${labelStyle}; color:#DC2626;">${iconDiscount} Знижка:</span> <span style="font-weight: 900;">-${b.discountAmount} ₴</span></div>`;
+    if (positiveAdjustment > 0) {
+        extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">Коригування суми:</span> <span style="${valStyle}">+${positiveAdjustment} ₴</span></div>`;
+    }
+    if (discAmt > 0) {
+        extraHtml += `<div style="${rowStyle}; margin-top: 16px; padding-top: 12px; border-top: 1px dashed #E5E7EB; color: #DC2626;"><span style="${labelStyle}; color:#DC2626;">${iconDiscount} Знижка:</span> <span style="font-weight: 900;">-${discAmt} ₴</span></div>`;
     }
 
     // Блок коментаря
