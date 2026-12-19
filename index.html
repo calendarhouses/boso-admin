@@ -55,7 +55,7 @@
     <script src="/booking-refund.js?v=3" defer></script>
     <link rel="stylesheet" href="/finance.css?v=2">
     <script src="/additional-services.js?v=3"></script>
-    <script src="/holiday-package.js?v=2"></script>
+    <script src="/holiday-package.js?v=3"></script>
     <script src="/settings-services-ui.js?v=2"></script>
     <script src="/guest-sources.js?v=1"></script>
     <script src="/premium-select.js?v=8"></script>
@@ -3901,12 +3901,13 @@ function saveInlineTransaction(type, category, idx) {
             const start = new Date(String(checkIn).substring(0, 10) + 'T12:00:00');
             const end = new Date(String(checkOut).substring(0, 10) + 'T12:00:00');
             if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) return 0;
-            let total = 0;
+            let total = BosoChristmas.sum(room, start, end);
             const peakBuckets = {}; // ruleId -> { rule, nights: Date[] }
             for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
                 const night = new Date(d);
                 const iso = formatPriceDateKey(night);
-                const rule = findPeakStayRuleForNight(room.id, iso);
+                if (BosoChristmas.has(room, iso)) continue;
+            const rule = findPeakStayRuleForNight(room.id, iso);
                 if (rule) {
                     const key = String(rule.id);
                     if (!peakBuckets[key]) peakBuckets[key] = { rule, nights: [] };
@@ -7813,7 +7814,17 @@ if (guests > maxCap) {
         </div>` : '';
 
     // === 1. СИСТЕМНІ БАЗОВІ РОЗРАХУНКИ (з лімітом дорогих ночей) ===
-    let basePriceTotal = calcStayBasePrice(room, safeIn, safeOut);
+    const quotedBase = calcStayBasePrice(room, safeIn, safeOut);
+    const christmasQuote = BosoChristmas.sum(room, safeIn, safeOut);
+    const editingBooking = editingRowNumber ? allBookings.find(x => x.row == editingRowNumber) : null;
+    const sameChristmasStay = christmasQuote > 0 && editingBooking?.cottage === roomName
+        && String(editingBooking.checkIn).slice(0, 10) === checkInStr
+        && String(editingBooking.checkOut).slice(0, 10) === checkOutStr;
+    const storedAmount = (value) => value === undefined || value === null || value === '' || !Number.isFinite(Number(value))
+        ? null : Number(value);
+    const storedBase = sameChristmasStay ? storedAmount(editingBooking.basePrice) : null;
+    const historicalChristmas = storedBase !== null && storedBase !== quotedBase;
+    let basePriceTotal = storedBase ?? quotedBase;
 
     let extraGuests = Math.max(0, guests - room.capacity);
     let extraGuestFee = calcExtraGuestFeeForStay(room, guests, safeIn, safeOut);
@@ -7975,7 +7986,9 @@ if (guests > maxCap) {
         discountPercent += 0.10;
     }
 
-    let amountToDiscount = basePriceTotal + extraGuestFee;
+    const amountToDiscount = basePriceTotal + extraGuestFee;
+    const christmasBase = christmasQuote;
+    const autoDiscount = holidayPackage?.valid ? 0 : Math.round(Math.max(0, amountToDiscount - christmasBase) * discountPercent);
     let discountAmount = 0;
 
     // 🟢 МАГІЯ ЗНИЖКИ: Якщо адмін ввів її вручну (і дати не мінялись), залишаємо ручну суму!
@@ -7983,7 +7996,7 @@ if (guests > maxCap) {
         discountAmount = manDisc;
     } else {
         // Інакше рахуємо стандартно по відсоткам
-        discountAmount = Math.round(amountToDiscount * discountPercent);
+        discountAmount = autoDiscount;
     }
 
     let totalPrice = amountToDiscount - discountAmount + petFee + dayGuestFee + cribFee + earlyFee + lateFee;
@@ -7993,7 +8006,6 @@ if (guests > maxCap) {
         const b = allBookings.find(x => x.row == editingRowNumber);
         if (b) {
             const componentsSum = basePriceTotal + extraGuestFee + petFee + dayGuestFee + cribFee + earlyFee + lateFee;
-            const autoDiscount = Math.round((basePriceTotal + extraGuestFee) * discountPercent);
 
             if (b.totalPrice !== undefined && b.totalPrice !== "") {
                 totalPrice = Number(b.totalPrice);
@@ -8006,6 +8018,28 @@ if (guests > maxCap) {
                 totalPrice = componentsSum - discountAmount;
                 if (totalPrice < 0) totalPrice = 0;
             }
+        }
+    }
+
+    if (historicalChristmas && (isInitialLoad || !isDiscEdited)) {
+        const savedDiscount = storedAmount(editingBooking.discountAmount);
+        if (savedDiscount !== null) discountAmount = savedDiscount;
+        isDiscEdited = true;
+    }
+    if (historicalChristmas && manualTotal === null) {
+        const feeFields = [
+            ['basePrice', basePriceTotal], ['extraGuestFee', extraGuestFee], ['petFee', petFee],
+            ['dayGuestFee', dayGuestFee], ['cribFee', cribFee], ['earlyFee', earlyFee], ['lateFee', lateFee],
+            ['discountAmount', discountAmount]
+        ];
+        const unchanged = feeFields.every(([key, value]) => {
+            const original = storedAmount(editingBooking[key]);
+            return original === null ? value === 0 : original === value;
+        });
+        if (unchanged || isInitialLoad) {
+            totalPrice = storedAmount(editingBooking.totalPrice) ?? totalPrice;
+        } else {
+            totalPrice = Math.max(0, basePriceTotal + extraGuestFee + petFee + dayGuestFee + cribFee + earlyFee + lateFee - discountAmount);
         }
     }
 
@@ -8139,6 +8173,7 @@ if (guests > maxCap) {
                 <input type="hidden" id="hiddenEarlyFee" value="${earlyFee}">
                 <input type="hidden" id="hiddenLateFee" value="${lateFee}">
                 <input type="hidden" id="hiddenDiscountPercent" value="${discountPercent}">
+                <input type="hidden" id="hiddenChristmasBase" value="${christmasBase}">
                 <input type="hidden" id="manualTotalEdited" value="${manualTotal !== null}">
                 <input type="hidden" id="manualDiscountEdited" value="${isDiscEdited}">
             </div>
@@ -8491,7 +8526,8 @@ function recalculateFromManual(isDiscountEdited = false) {
             discount = getVal('manualDiscount'); 
         } else {
             // 🟢 АВТО-ПЕРЕРАХУНОК: Беремо твою нову базову суму + дод. гостей і множимо на %
-            discount = Math.round((base + extra) * pct);
+            const christmasBase = Number(document.getElementById('hiddenChristmasBase')?.value) || 0;
+            discount = Math.round(Math.max(0, base + extra - christmasBase) * pct);
             
             // Виводимо нову знижку на екран
             if (discEl.tagName === 'INPUT') discEl.value = discount;
